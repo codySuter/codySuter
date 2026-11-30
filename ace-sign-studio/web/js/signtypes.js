@@ -16,18 +16,45 @@
    are never cut, so they carry no cut guide. */
 const SEAL_CUT = 0.125;
 
+/* Picker order. `fam` groups the landscape/portrait and cut/no-cut
+   variants of one physical size into a single tile in the size picker
+   (buildSizeChips); every family has a landscape version. Ids are what
+   the queue, favorites and sync store, so they never change — only the
+   labels do. Full Page is first: sizeById falls back to SIZES[0]. */
 const SIZES = [
-  { id: "letter-l",  w: 11,  h: 8.5, label: 'Full Page 11×8.5"' },
-  { id: "letter-p",  w: 8.5, h: 11,  label: 'Full Page 8.5×11"' },
-  { id: "pallet-l",  w: 11,  h: 8.5, cut: SEAL_CUT, label: 'Pallet Holder 11×8.5"' },
-  { id: "pallet-p",  w: 8.5, h: 11,  cut: SEAL_CUT, label: 'Pallet Holder 8.5×11"' },
-  { id: "holder-11x7", w: 11, h: 7,  cut: SEAL_CUT, label: 'Sign Holder 11×7"' },
-  { id: "counter-7x5", w: 7,  h: 5,  cut: SEAL_CUT, label: 'Counter 7×5"' },
-  { id: "card-6x4",  w: 6,   h: 4,   cut: SEAL_CUT, label: 'Card 6×4"' },
-  { id: "shelf-5x3", w: 5,   h: 3,   cut: SEAL_CUT, label: 'Shelf 5×3"' },
-  { id: "shelf-55x35", w: 5.5, h: 3.5, cut: SEAL_CUT, label: 'Magnet Sleeve 5.5×3.5"' },
+  { id: "letter-l",  fam: "full", w: 11,  h: 8.5, label: "Full Page Landscape" },
+  { id: "letter-p",  fam: "full", w: 8.5, h: 11,  label: "Full Page Portrait" },
+  { id: "pallet-l",  fam: "full", w: 11,  h: 8.5, cut: SEAL_CUT, label: "Full Page Landscape (cut lines)" },
+  { id: "pallet-p",  fam: "full", w: 8.5, h: 11,  cut: SEAL_CUT, label: "Full Page Portrait (cut lines)" },
+  { id: "holder-11x7", fam: "metal", w: 11, h: 7, cut: SEAL_CUT, label: 'Metal Pallet Sign 11×7"' },
+  { id: "shelf-55x35", fam: "magnet", w: 5.5, h: 3.5, cut: SEAL_CUT, label: 'Magnet Sleeve 5.5×3.5"' },
+  { id: "shelf-35x55", fam: "magnet", w: 3.5, h: 5.5, cut: SEAL_CUT, label: 'Magnet Sleeve 3.5×5.5"' },
+  { id: "counter-7x5", fam: "7x5", w: 7,  h: 5,   cut: SEAL_CUT, label: '7×5"' },
+  { id: "counter-5x7", fam: "7x5", w: 5,  h: 7,   cut: SEAL_CUT, label: '5×7"' },
+  { id: "card-6x4",  fam: "6x4", w: 6,   h: 4,   cut: SEAL_CUT, label: '6×4"' },
+  { id: "card-4x6",  fam: "6x4", w: 4,   h: 6,   cut: SEAL_CUT, label: '4×6"' },
+  { id: "shelf-5x3", fam: "5x3", w: 5,   h: 3,   cut: SEAL_CUT, label: '5×3"' },
+  { id: "shelf-3x5", fam: "5x3", w: 3,   h: 5,   cut: SEAL_CUT, label: '3×5"' },
 ];
 const sizeById = (id) => SIZES.find((s) => s.id === id) || SIZES[0];
+const isPortrait = (s) => s.h > s.w;
+/* The size picker's families, in tile order, with the name a tile shows
+   (Full Page drops its dimensions: everyone knows a sheet of paper). */
+const SIZE_FAMILIES = [
+  { fam: "full", name: "Full Page" },
+  { fam: "metal", name: "Metal Pallet Sign" },
+  { fam: "magnet", name: "Magnet Sleeve" },
+  { fam: "7x5", name: "" },
+  { fam: "6x4", name: "" },
+  { fam: "5x3", name: "" },
+];
+/* The variant of a family for an orientation + cut choice, or null when
+   that family doesn't come that way. Families that are always cut out of
+   the sheet ignore `cut`. */
+function findSize(fam, portrait, cut, allowed) {
+  const pool = (allowed || SIZES).filter((s) => s.fam === fam && isPortrait(s) === !!portrait);
+  return pool.find((s) => !!s.cut === !!cut) || pool[0] || null;
+}
 
 /* Field kinds: sku (with auto-lookup), text, money, percent, int, image,
    dates, check, textarea. `show` may hide a field per spec state. */

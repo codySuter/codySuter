@@ -256,6 +256,35 @@ label.f-label:first-child{margin-top:0}
 .msg.ok{background:var(--success-bg);color:var(--success)}
 .msg.warn{background:var(--warning-bg);color:var(--warning)}
 
+/* ---- Size picker (editor preview + bulk add) ---- */
+.size-picker{display:flex;flex-direction:column;gap:8px;padding:10px 14px 12px;border-bottom:1px solid var(--border)}
+.sz-toggles{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.sz-seg{margin:0;flex:none}
+.sz-seg .seg-btn{flex:none;min-width:58px}
+.sz-seg .seg-btn:disabled{cursor:not-allowed;color:var(--text-3);background:var(--surface-alt)}
+.sz-seg .seg-btn.active:disabled{background:var(--gray-11, #6b6f75);color:#fff;opacity:.75}
+.sz-ico{font-size:14px;line-height:1}
+.sz-cut{display:flex;align-items:center;gap:8px}
+.sz-cut-label{font-size:12px;font-weight:700;color:var(--text-2)}
+.sz-cut-note{font-size:11.5px;color:var(--text-3)}
+.sz-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;max-width:600px}
+.sz-tile{
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;
+  min-width:0;padding:7px 4px 6px;border:1.5px solid var(--border);border-radius:9px;background:#fff;cursor:pointer;
+  font:inherit;color:var(--text-2);
+}
+.sz-tile:hover:not(.active){border-color:var(--gray-11, #6b6f75);background:var(--surface-alt)}
+.sz-tile:focus-visible{outline:2px solid var(--ace-red);outline-offset:2px}
+.sz-tile.active{border-color:var(--ace-red);box-shadow:0 0 0 1px var(--ace-red) inset;color:var(--text)}
+.sz-art-box{height:50px;display:flex;align-items:center;justify-content:center}
+.sz-art{display:block}
+.sz-sheet{fill:#fff;stroke:#c9ccd1;stroke-width:1}
+.sz-sign{fill:#f6d3da;stroke:#b8001f;stroke-width:1.2}
+.sz-tile.active .sz-sign{fill:var(--ace-red);stroke:#8f001b}
+.sz-name{font-size:11.5px;font-weight:700;line-height:1.2;text-align:center}
+.sz-only{font-size:12.5px;color:var(--text-2)}
+#bulkSizePicker.size-picker{padding:10px 0 4px;border-bottom:none}
+
 /* ---- Preview panel ---- */
 .preview-card{position:sticky;top:0}
 .preview-stage{

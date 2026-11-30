@@ -112,8 +112,9 @@
         <textarea id="bulkSkus" data-autofocus placeholder="Paste SKUs from anywhere — one per line, comma separated, or a whole spreadsheet column. Runs of 4+ digits are detected."></textarea>
         <div class="bulk-meta">
           <select class="f-select" id="bulkType" style="flex:1"></select>
-          <select class="f-select" id="bulkSize" style="flex:1"></select>
         </div>
+        <input type="hidden" id="bulkSize">
+        <div id="bulkSizePicker"></div>
         <div class="bulk-meta bulk-extras" id="bulkExtras" style="display:none"></div>
         <div class="bulk-meta">
           <label class="bulk-copies-label">Copies <input type="number" id="bulkCopies" class="f-input bulk-copies" min="1" max="99" value="1"></label>

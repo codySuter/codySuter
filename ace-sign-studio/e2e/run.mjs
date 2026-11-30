@@ -130,7 +130,7 @@ async function run() {
     await page.waitForSelector("#multiProducts .mp-card");
     ok("multi opens with the two-product minimum", (await page.$$("#multiProducts .mp-card")).length === 2);
     ok("multi is pinned to the 11×7 holder", await page.evaluate(() =>
-      App.sizeId === "holder-11x7" && document.querySelectorAll("#sizeSelect option").length === 1));
+      App.sizeId === "holder-11x7" && !document.querySelector("#sizeChips .sz-tile") && !!document.querySelector("#sizeChips .sz-only")));
     await page.click("#mpAddBtn");
     await page.waitForFunction(() => document.querySelectorAll("#multiProducts .mp-card").length === 3);
     await page.click("#mpAddBtn");
@@ -428,6 +428,12 @@ async function run() {
     await page.waitForSelector("#bulkModal.show");
     await fill("#bulkSkus", "3000003 2000002 4040404");
     await fill("#bulkCopies", "2");
+    ok("bulk add uses the same size picker", (await page.$$("#bulkSizePicker .sz-tile")).length === 6);
+    await page.click('#bulkSizePicker .sz-tile:has(.sz-name:text-is("5×3″"))');
+    await page.click('#bulkSizePicker .sz-seg[aria-label="Orientation"] .seg-btn:has-text("Portrait")');
+    ok("bulk size picker picks 3×5", (await page.inputValue("#bulkSize")) === "shelf-3x5");
+    await page.click('#bulkSizePicker .sz-tile:has-text("Full Page")');
+    await page.click('#bulkSizePicker .sz-seg[aria-label="Orientation"] .seg-btn:has-text("Landscape")');
     await page.click("#bulkAddBtn");
     await page.waitForSelector(".bulk-fails", { timeout: 30000 });
     ok("bulk adds the good SKUs", await page.evaluate(() => Queue.items.length === 2));
@@ -624,6 +630,34 @@ async function run() {
     await page.keyboard.press("Control+Enter");
     await page.waitForTimeout(400);
     ok("Ctrl+Enter adds the sign to the queue", (await page.evaluate(() => Queue.items.length)) === qBefore + 1);
+
+    console.log("→ Editor: size picker (orientation, cut lines, size tiles)");
+    await page.click('.nav-item[data-type="regular"]');
+    await page.waitForSelector("#sizeChips .sz-tile");
+    const tileNames = await page.$$eval("#sizeChips .sz-tile .sz-name", (n) => n.map((x) => x.textContent));
+    ok("size tiles: Full Page first, Metal Pallet second, then the rest",
+      JSON.stringify(tileNames) === JSON.stringify(["Full Page", "Metal Pallet Sign 11×7″", "Magnet Sleeve 5.5×3.5″", "7×5″", "6×4″", "5×3″"]));
+    const sizeNow = () => page.evaluate(() => App.sizeId);
+    const orientBtn = (label) => `#sizeChips .sz-seg[aria-label="Orientation"] .seg-btn:has-text("${label}")`;
+    const cutBtn = (label) => `#sizeChips .sz-seg[aria-label="Cut lines"] .seg-btn:has-text("${label}")`;
+    await page.click('#sizeChips .sz-tile:has-text("Full Page")');
+    await page.click(orientBtn("Landscape"));
+    ok("Full Page landscape, no cut lines", (await sizeNow()) === "letter-l");
+    await page.click(cutBtn("On"));
+    ok("cut lines On turns Full Page into the cut-and-laminate size", (await sizeNow()) === "pallet-l");
+    await page.click(orientBtn("Portrait"));
+    ok("portrait keeps the cut lines", (await sizeNow()) === "pallet-p");
+    await page.click('#sizeChips .sz-tile:has-text("4×6")');
+    ok("a small size keeps portrait (4×6)", (await sizeNow()) === "card-4x6");
+    ok("small sizes always have cut lines (toggle locked on)", await page.evaluate(() =>
+      [...document.querySelectorAll('#sizeChips .sz-seg[aria-label="Cut lines"] .seg-btn')].every((b) => b.disabled)));
+    await page.click('#sizeChips .sz-tile:has-text("Metal Pallet")');
+    ok("Metal Pallet Sign is landscape only", (await sizeNow()) === "holder-11x7" && await page.evaluate(() =>
+      document.querySelector('#sizeChips .sz-seg[aria-label="Orientation"] .seg-btn:last-child').disabled));
+    await page.click('#sizeChips .sz-tile:has-text("Full Page")');
+    ok("back to Full Page remembers cut lines", (await sizeNow()) === "pallet-l");
+    await page.click(cutBtn("Off"));
+    ok("cut lines Off goes back to plain Full Page", (await sizeNow()) === "letter-l");
 
     console.log("→ Editor: one Arrow sign with a direction picker");
     await page.click('.nav-item[data-family="arrow"]');
