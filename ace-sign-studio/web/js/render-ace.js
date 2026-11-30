@@ -195,6 +195,13 @@ function blackChip(cx, top, text, fontSize, field) {
   };
 }
 
+/* Largest font size (≤ fontSize) at which a black chip of `text` still
+   fits in maxW — tall, narrow sizes (5×7, 3×5) need it. */
+function chipFitSize(text, fontSize, maxW) {
+  const perPt = textWidth(text, "RobotoBlack", 100) / 100 + 1; // text + 2×0.5em padding
+  return Math.min(fontSize, (maxW * 0.92) / perPt);
+}
+
 function rewardsLine(cx, y, size) {
   return svgText(cx, y, "ACE REWARDS EXCLUSIVE*", "RobotoBold", size, ACE_RED, { letterSpacing: (size * 0.08).toFixed(2) });
 }
@@ -586,7 +593,9 @@ AceRenderers.arrow_right = arrowSign("right");
 AceRenderers.sale = (spec, W, H) => {
   const hasPrice = !!String(spec.price || "").trim();
   return productSignTemplate(spec, W, H, hasPrice ? 0.46 : 0.26, (cx, top, availW, availH, s) => {
-    const chipSize = Math.max(11, availH * (hasPrice ? 0.14 : 0.4));
+    // never wider than the sign: on a tall, narrow size (5×7, 3×5) with no
+    // price yet the big SALE chip would otherwise run past the cut line
+    const chipSize = Math.max(11, chipFitSize("SALE", availH * (hasPrice ? 0.14 : 0.4), availW));
     const regSize = Math.max(8, availH * 0.1);
     const hasReg = !!String(s.regPrice || "").trim();
     const blockH = availH * (hasReg ? 0.52 : 0.6);
@@ -713,8 +722,18 @@ AceRenderers.two_for = (spec, W, H) =>
 AceRenderers.instant_savings = (spec, W, H) =>
   productSignTemplate(spec, W, H, String(spec.price || "").trim() ? 0.55 : 0.4, (cx, top, availW, availH, s) => {
     const hasPrice = !!String(s.price || "").trim();
-    const rw = Math.max(9, availH * 0.075);
-    const saveSize = Math.max(13, availH * (hasPrice ? 0.15 : 0.24));
+    let rw = Math.max(9, availH * 0.075);
+    const rwW = textWidth("ACE REWARDS EXCLUSIVE*", "RobotoBold", rw) * 1.08; // + letter spacing
+    if (rwW > availW * 0.94) rw *= (availW * 0.94) / rwW;
+    let saveSize = Math.max(13, availH * (hasPrice ? 0.15 : 0.24));
+    {
+      // the SAVE / $X group is linear in saveSize: scale it to fit the width
+      const sv0 = parseFloat(String(s.savings || "0").replace(/[^0-9.]/g, "")) || 0;
+      const amt0 = String(s.savings || "").trim() ? "$" + (Number.isInteger(sv0) ? String(sv0) : sv0.toFixed(2)) : "$__";
+      const per = Math.max(textWidth("SAVE", "RobotoBlack", 100), textWidth("INSTANTLY", "RobotoBlack", 52)) / 100 +
+        0.3 + (textWidth(amt0, "RobotoBlack", 155) / 100 + 1.55 * 0.36);
+      saveSize = Math.min(saveSize, (availW * 0.94) / per);
+    }
     const blockH = availH * 0.4;
     const regSize = Math.max(8, availH * 0.085);
     // The SAVE row is as tall as its red amount block (amtS·1.1 below), not
@@ -761,7 +780,7 @@ AceRenderers.instant_savings = (spec, W, H) =>
 AceRenderers.was_now = (spec, W, H) =>
   productSignTemplate(spec, W, H, 0.5, (cx, top, availW, availH, s) => {
     const showChip = s.unitOnly !== false;
-    const chipSize = Math.max(10, availH * 0.115);
+    const chipSize = Math.max(10, chipFitSize("THIS UNIT ONLY", availH * 0.115, availW));
     const wasSize = Math.max(11, availH * 0.155);
     const noteSize = Math.max(8.5, availH * 0.072);
     const blockH = availH * (showChip ? 0.42 : 0.5);

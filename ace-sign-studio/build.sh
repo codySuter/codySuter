@@ -6,7 +6,7 @@
 set -e
 cd "$(dirname "$0")"
 
-VERSION="4.0.0"
+VERSION="4.1.0"
 # One-line summary shown in the in-app update banner for older versions.
 NOTES="Ace Sign Studio 4.0: a smoother, friendlier sign editor (problems marked on the field, undo, bigger preview, line breaks, layouts, sign colors, extra text and pictures, shared favorites) plus fluid animations everywhere, including the SKU lookup."
 # Updates are served from the stable GitHub Release (CI uploads the exe +

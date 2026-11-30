@@ -9,6 +9,16 @@
 
 const CHANGELOG = [
   {
+    version: "4.1.0",
+    date: "November 2026",
+    notes: [
+      "A simpler way to pick the sign size: choose Landscape or Portrait, turn Cut lines on or off, then click a size. Each size shows a little picture of how big it is on the sheet of paper.",
+      "Clearer size names: Full Page (Landscape or Portrait), Metal Pallet Sign 11×7, Magnet Sleeve 5.5×3.5, and plain sizes 7×5, 6×4 and 5×3. The old “Pallet Holder” size is now Full Page with Cut lines turned on.",
+      "New tall sizes: 5×7, 4×6, 3×5 and Magnet Sleeve 3.5×5.5. Metal Pallet Sign stays landscape only.",
+      "Bulk add uses the same size picker.",
+    ],
+  },
+  {
     version: "4.0.0",
     date: "November 2026",
     notes: [
