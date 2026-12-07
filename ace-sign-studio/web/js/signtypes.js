@@ -230,6 +230,38 @@ const SIGN_TYPES = [
     sample: { name: "STIHL MS 271 Farm Boss", price: "399.00", regPrice: "479.00", mode: "wasnow" },
   },
   {
+    // STIHL Product: everything a STIHL machine or part needs on one sign —
+    // a price per setup (bar length, kit), the bar & chain it runs, and what
+    // it fits / works with. A STIHL lookup fills it all (stihl.js).
+    id: "stihl_product", hideable: ["logo", "image", "barChain", "fits", "sku"], group: "Specialty", label: "STIHL Product",
+    note: "Price per bar length, bar & chain, what it fits",
+    fields: [
+      Object.assign({}, F.sku, { label: "SKU, STIHL part # or model", help: "Ace SKU, STIHL part number, UPC or a model like MS 271 — prices, bar & chain and what fits fill in from STIHL" }),
+      Object.assign({}, F.name, { label: "Machine / product name" }),
+      { key: "setups", kind: "setups", label: "Prices on this sign" },
+      Object.assign({}, F.detail, { label: "Features line (power · weight · run time)" }),
+      { key: "barChain", kind: "textarea", label: "Bar & chain box", optional: true, help: "One line each. Leave blank for no box." },
+      { key: "fitsTitle", kind: "seg", label: "Second box title", def: "fits", options: [
+        { value: "fits", label: "Fits" },
+        { value: "works", label: "Works with" },
+        { value: "comes", label: "Comes with" },
+      ] },
+      { key: "fits", kind: "textarea", label: "Fits / works with box", optional: true, help: "Models it fits, or accessories that go with it. Leave blank for no box." },
+      F.image, F.dates,
+    ],
+    scaleLabels: { price: "Prices" },
+    extraScales: [["detail", "Features line"], ["info", "Bar, chain & fits boxes"]],
+    render: (spec, w, h) => AceRenderers.stihl_product(spec, w, h),
+    sample: {
+      name: "STIHL MS 271 FARM BOSS®", sku: "",
+      detail: "3.5 bhp · 50.2 cc · 12.3 lbs.",
+      setups: [{ on: true, label: '18" bar', price: "529.99", sale: "" }, { on: true, label: '20" bar', price: "539.99", sale: "" }],
+      barChain: '18" bar $58.99 · 23 RM3 74 chain $36.99\n20" bar $64.99 · 23 RM3 81 chain $39.99',
+      fitsTitle: "works",
+      fits: 'Also takes 16", 18", 20" bars\nBar & Chain Kit 16" $89.99',
+    },
+  },
+  {
     id: "arrow_up", family: "arrow", dir: "up", hideable: ["logo", "image", "name", "detail", "price", "sku"], group: "Product Pointers", label: "Arrow Up",
     note: "Regular price + big arrow up to the product",
     fields: [F.sku, F.name, F.detail, F.price, F.unit, F.image],
@@ -304,7 +336,8 @@ const MULTI_MIN_PRODUCTS = 2, MULTI_MAX_PRODUCTS = 8;
 
 /* Sign types a Multi Product cell may use: every standard type. */
 function multiChildTypes() {
-  return SIGN_TYPES.filter((t) => t.id !== "multi");
+  // the STIHL sign's price table and info boxes need a sign of their own
+  return SIGN_TYPES.filter((t) => t.id !== "multi" && t.id !== "stihl_product");
 }
 
 /* The renderable products of a multi spec: {typeId, spec} pairs with a
@@ -399,6 +432,8 @@ const TOGGLE_DEFS = {
   price: { label: "Price", apply: (s) => { s.price = ""; } },
   regPrice: { label: "Reg price", apply: (s) => { s.regPrice = ""; } },
   sku: { label: "SKU", apply: (s) => { s.sku = ""; } },
+  barChain: { label: "Bar & chain box", apply: (s) => { s.barChain = ""; } },
+  fits: { label: "Fits box", apply: (s) => { s.fits = ""; } },
 };
 
 function togglesForType(t) {
@@ -417,6 +452,7 @@ const SCALE_DEFS = {
   price: "Price / promo",
   detail: "Small line",
   footer: "SKU & footer",
+  info: "Info boxes",
 };
 
 function scalablesForType(t) {
@@ -430,7 +466,9 @@ function scalablesForType(t) {
   keys.push("price"); // every type draws a price/promo block
   if (has("sku")) keys.push("footer");
   const own = t.scaleLabels || {};
-  return keys.map((k) => ({ key: k, label: own[k] || (k === "price" ? "Price" : SCALE_DEFS[k]) }));
+  const out = keys.map((k) => ({ key: k, label: own[k] || (k === "price" ? "Price" : SCALE_DEFS[k]) }));
+  for (const [k, label] of t.extraScales || []) out.push({ key: k, label });
+  return out;
 }
 
 function applyHiddenFields(spec, hide) {

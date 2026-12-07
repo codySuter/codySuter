@@ -1301,3 +1301,20 @@ body.elem-dragging,body.elem-dragging *{cursor:ns-resize !important;user-select:
   .sku-wrap:has(>[data-lookup="busy"])::after{border-color:var(--gray-5)}
   body.sku-busy .preview-stage::before{animation:none;background:var(--ace-red);opacity:.45}
 }
+
+/* ---------- text size buttons (A− 100% A+) beside a field label ---------- */
+.f-label-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 6px}
+.f-label-row label.f-label{margin:0}
+.f-field:first-child .f-label-row{margin-top:0}
+.size-nudge{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:999px;background:var(--surface);overflow:hidden;flex:0 0 auto}
+.size-nudge-btn{border:0;background:none;padding:3px 9px;font:700 12px/1 Roboto,system-ui,sans-serif;color:var(--text-2);cursor:pointer;min-height:26px}
+.size-nudge-btn.big{font-size:15px}
+.size-nudge-btn:hover{background:var(--surface-alt);color:var(--ace-red)}
+.size-nudge-val{border:0;border-left:1px solid var(--border);border-right:1px solid var(--border);background:none;padding:3px 6px;font:600 11px/1 Roboto,system-ui,sans-serif;color:var(--text-3);min-width:42px;min-height:26px;cursor:pointer}
+.size-nudge-val.tuned{color:var(--ace-red)}
+
+/* ---------- STIHL sign: one row per price ---------- */
+.stihl-setups{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
+.stihl-setup{display:grid;grid-template-columns:auto minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) auto;gap:6px;align-items:center}
+.stihl-setup.off .f-input{opacity:.45}
+.stihl-setup input[type=checkbox]{width:18px;height:18px;accent-color:var(--ace-red)}

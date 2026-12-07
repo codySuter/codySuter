@@ -70,6 +70,9 @@ type LookupResult struct {
 	FetchedAt   string   `json:"fetchedAt,omitempty"` // when the data actually came from the site (RFC3339) — cached serves keep the original
 	Error       string   `json:"error,omitempty"`
 	Diagnostics []string `json:"diagnostics"`
+	// Stihl is set when the query is a STIHL item (stihl.go): MSRP pricing,
+	// setups, bars & chains, what fits.
+	Stihl *StihlInfo `json:"stihl,omitempty"`
 }
 
 type cacheEntry struct {
@@ -596,7 +599,49 @@ func lookupProduct(query, store string, refresh bool) LookupResult {
 	return res
 }
 
+// doLookup answers STIHL items from the STIHL catalog (priced at STIHL's
+// MSRP, photo and promotions from stihlusa.com) and everything else from
+// acehardware.com.
 func doLookup(query, store string) LookupResult {
+	res, m, ok := stihlLookup(query)
+	if !ok {
+		return doAceLookup(query, store)
+	}
+	applyStihlWeb(&res, m)
+	ace := ""
+	if m.item != nil {
+		ace = m.item.Ace
+	} else if len(res.Stihl.Setups) > 0 {
+		ace = res.Stihl.Setups[0].Ace
+	}
+	if ace != "" {
+		res.ProductURL = baseSite + "/product/" + ace
+	} else {
+		res.ProductURL = res.Stihl.PageURL
+	}
+	if res.ImageURL == "" && ace != "" {
+		// no stihlusa.com photo (parts and accessories have no page there):
+		// borrow the acehardware.com photo, keep STIHL's price
+		a := doAceLookup(ace, store)
+		res.Diagnostics = append(res.Diagnostics, "Looking up the photo on acehardware.com (Ace SKU "+ace+")")
+		res.Diagnostics = append(res.Diagnostics, a.Diagnostics...)
+		if a.OK {
+			res.ImageURL = a.ImageURL
+			if a.ProductURL != "" {
+				res.ProductURL = a.ProductURL
+			}
+			if p := a.SalePrice; p == "" && a.Price != "" && a.Price != res.Price {
+				res.Diagnostics = append(res.Diagnostics, fmt.Sprintf("Note: acehardware.com shows $%s for this item; the sign uses STIHL MSRP $%s", a.Price, res.Price))
+			}
+		}
+	}
+	if res.ImageURL == "" {
+		res.Diagnostics = append(res.Diagnostics, "No photo found — add one by clicking the photo box")
+	}
+	return res
+}
+
+func doAceLookup(query, store string) LookupResult {
 	diag := []string{}
 	res := LookupResult{Query: query}
 
@@ -809,7 +854,7 @@ func allowedImageHost(host string) bool {
 			return true
 		}
 	}
-	return false
+	return allowedStihlImageHost(host)
 }
 
 // imageClient fetches product photos. Deliberately separate from the

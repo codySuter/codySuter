@@ -32,6 +32,9 @@ function specProblems(t, spec) {
   if (need("name") && blank("name")) out.push({ key: "name", msg: t.id === "big_text" ? "Type the big text." : "Enter a product name (or look up a SKU)." });
   if (t.id === "was_now" && blank("regPrice")) out.push({ key: "regPrice", msg: "Enter the was price." });
   if (t.id === "stihl_clearance" && spec.mode === "wasnow" && blank("regPrice")) out.push({ key: "regPrice", msg: "Enter the was price." });
+  if (t.id === "stihl_product" && !(Array.isArray(spec.setups) && spec.setups.some((x) => x && x.on !== false && String(x.price || x.sale || "").trim()))) {
+    out.push({ key: "setups", msg: "Enter at least one price (or look up a STIHL item)." });
+  }
   if (need("price") && blank("price")) out.push({ key: "price", msg: "Enter a price." });
   if (need("percent") && blank("percent")) out.push({ key: "percent", msg: "Enter the percent off." });
   if (need("savings") && blank("savings")) out.push({ key: "savings", msg: t.id === "buy_get_off" ? "Enter the dollars off." : "Enter the savings amount." });

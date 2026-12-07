@@ -31,7 +31,7 @@ import (
 var webFS embed.FS
 
 // appVersion is overridden at build time via -ldflags "-X main.appVersion=…".
-var appVersion = "4.1.0"
+var appVersion = "4.2.0"
 
 var (
 	heartbeatMu   sync.Mutex
@@ -82,6 +82,8 @@ func main() {
 	mux.HandleFunc("/api/health", handleHealth)
 	mux.HandleFunc("/api/lookup", handleLookup)
 	mux.HandleFunc("/api/img", handleImageProxy)
+	mux.HandleFunc("/api/stihl/status", handleStihlStatus)
+	mux.HandleFunc("/api/stihl/import", handleStihlImport)
 	mux.HandleFunc("/api/state", handleState)
 	mux.HandleFunc("/api/sync/github", handleSyncGithub)
 	mux.HandleFunc("/api/update/check", handleUpdateCheck)

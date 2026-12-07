@@ -98,6 +98,29 @@ export function startMockAce() {
       return;
     }
 
+    // ---- mock stihlusa.com (the app points ACE_STIHL_BASE_URL here) ----
+    if (path === "/sitemap.xml") {
+      res.writeHead(200, { "Content-Type": "application/xml" }).end(
+        `<?xml version="1.0"?><urlset><url><loc>https://www.stihlusa.com/en/p/chainsaws-ms-170-gasoline-chainsaw-1026994</loc></url><url><loc>https://www.stihlusa.com/en/p/chainsaws-ms-271-gasoline-chainsaw-1027150</loc></url><url><loc>https://www.stihlusa.com/en/p/trimmers-brushcutters-fs-56-rc-e-gas-trimmer-1027701</loc></url></urlset>`
+      );
+      return;
+    }
+    if (path === "/en/p/chainsaws-ms-271-gasoline-chainsaw-1027150") {
+      const base = `http://127.0.0.1:${server.address().port}`;
+      // the 18" setup is on a STIHL promotion: $479.99 against $529.99 MSRP
+      const ld = {
+        "@type": "Product", name: "MS 271 Gasoline Chainsaw", image: [`${base}/img/stihl-ms271.png`],
+        model: [
+          { "@type": "ProductModel", sku: "11412000841US", offers: { "@type": "Offer", price: "479.99" } },
+          { "@type": "ProductModel", sku: "11412000860US", offers: { "@type": "Offer", price: "539.99" } },
+        ],
+      };
+      res.writeHead(200, { "Content-Type": "text/html" }).end(
+        `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body>MS 271</body></html>`
+      );
+      return;
+    }
+
     if (path === "/search") {
       // first product link wins
       res.writeHead(200, { "Content-Type": "text/html" }).end(

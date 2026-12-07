@@ -82,6 +82,7 @@ async function run() {
     env: {
       ...process.env,
       ACE_BASE_URL: mock.url,
+      ACE_STIHL_BASE_URL: mock.url,
       ACE_LOOKUP_MODE: "http",
       ACE_CONFIG_DIR: cfgDir,
       XDG_CONFIG_HOME: cfgDir,
@@ -119,8 +120,8 @@ async function run() {
     console.log("→ Boot & gallery");
     await page.goto(appUrl);
     await page.waitForSelector(".g-card", { timeout: 20000 });
-    ok("gallery shows 16 cards (the four arrows are one Arrow Sign)", (await page.$$(".g-card")).length === 16);
-    ok("nav lists sign types (the four arrows are one entry)", (await page.$$(".nav-item[data-type]")).length === 16);
+    ok("gallery shows 17 cards (the four arrows are one Arrow Sign)", (await page.$$(".g-card")).length === 17);
+    ok("nav lists sign types (the four arrows are one entry)", (await page.$$(".nav-item[data-type]")).length === 17);
     await page.waitForSelector("#g-prev-regular svg", { timeout: 20000 });
     await shot("01-gallery");
 
@@ -710,6 +711,45 @@ async function run() {
     await page.click("#homeBtn");
     await page.waitForSelector(".fav-chip");
     ok("the gallery lists the store's favorites", (await page.textContent(".fav-strip")).includes("E2E Favorite"));
+
+    // ================= STIHL =================
+    console.log("→ STIHL Product sign (catalog prices, stihlusa.com photo + promo)");
+    await page.click('.nav-item[data-type="stihl_product"]');
+    await page.waitForSelector('#editorFields [data-field="sku"]');
+    await fill('#editorFields [data-field="sku"]', "MS 271");
+    await page.press('#editorFields [data-field="sku"]', "Enter");
+    await page.waitForFunction(() => Array.isArray(App.spec.setups) && App.spec.setups.length === 2 && !!App.spec.barChain, null, { timeout: 20000 });
+    const st = await page.evaluate(() => App.spec);
+    ok("a model lookup fills one price per bar length at STIHL MSRP", st.setups[0].label === '18" bar' && st.setups[0].price === "529.99" && st.setups[1].price === "539.99", JSON.stringify(st.setups));
+    ok("the stihlusa.com promotion fills in as the 18\" sale price", st.setups[0].sale === "479.99" && !st.setups[1].sale, JSON.stringify(st.setups));
+    ok("the photo comes from stihlusa.com", /stihl-ms271/.test(st.image || ""), st.image);
+    ok("bar & chain fill in with their own prices", /18" bar \$58\.99/.test(st.barChain) && /23 RM3 74 chain \$36\.99/.test(st.barChain), st.barChain);
+    ok("the features line fills in", /50\.2 cc/.test(st.detail || ""), st.detail);
+    const stihlSvg = () => { const s = document.querySelector("#signHolder svg"); return s ? s.textContent : ""; };
+    await page.waitForFunction((f) => { const t = (new Function("return " + f))()(); return t.includes("STIHL PROMO") && t.includes("BAR & CHAIN"); }, stihlSvg.toString(), { timeout: 15000 }).catch(() => {});
+    ok("the sign shows the promo, the regular price and the bar & chain box", await page.evaluate(() => {
+      const t = document.querySelector("#signHolder svg").textContent;
+      return t.includes("STIHL PROMO") && t.includes("$479.99") && t.includes("$529.99") && t.includes("BAR & CHAIN");
+    }));
+    await shot("06b-stihl");
+    // text size buttons beside the field labels
+    await page.click('#editorFields .f-field[data-key="name"] .size-nudge-btn.big');
+    ok("A+ beside a field makes that text bigger", await page.evaluate(() => Math.abs((App.spec.scale || {}).name - 1.1) < 0.001));
+    await page.click('#editorFields .f-field[data-key="name"] .size-nudge-val');
+    ok("clicking the size goes back to automatic", await page.evaluate(() => (App.spec.scale || {}).name === 1));
+    // a part names the machines it fits
+    const chain = await page.evaluate(async () => (await fetch("/api/lookup?q=3695%20005%200074")).json());
+    ok("a chain loop lookup lists the saws it fits", chain.ok && chain.price === "36.99" && (chain.stihl.fits || []).includes("MS 271"));
+    // importing a new price file swaps prices and never keeps dealer cost
+    const csv = "STIHL Material Number,Material Description,MSRP,Dealer Price,UPC,ACE SKU,MOQ,Category,Category Description\n" +
+      Array.from({ length: 12 }, (_, i) => `1141 200 08${i === 0 ? "41" : String(50 + i)} US,"MS 271-Z CHAINSAW,45CM/18 in.",${i === 0 ? "549.99" : "100.00"},411.11,1985201164${String(i).padStart(2, "0")},,2,0CS,Chain Saws`).join("\n");
+    const imp = await page.evaluate(async (body) => (await fetch("/api/stihl/import?name=test.csv", { method: "POST", headers: { "Content-Type": "text/csv" }, body })).json(), csv);
+    ok("a STIHL price file imports", imp.ok === true, JSON.stringify(imp));
+    const after = await page.evaluate(async () => (await fetch("/api/lookup?q=1141%20200%200841%20US")).json());
+    ok("imported MSRP is used at once, and dealer cost is not kept", after.price === "549.99" && !JSON.stringify(after).includes("411.11"), after.price);
+    await page.evaluate(async () => fetch("/api/stihl/import", { method: "DELETE" }));
+    const back = await page.evaluate(async () => (await fetch("/api/lookup?q=1141%20200%200841%20US")).json());
+    ok("going back to the built-in STIHL prices works", back.price === "529.99", back.price);
 
     await shot("07-final");
     ok("no page errors during the run", pageErrors.length === 0, pageErrors.join(" | "));
