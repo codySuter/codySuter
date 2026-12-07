@@ -723,7 +723,9 @@ async function run() {
     ok("a model lookup fills one price per bar length at STIHL MSRP", st.setups[0].label === '18" bar' && st.setups[0].price === "529.99" && st.setups[1].price === "539.99", JSON.stringify(st.setups));
     ok("the stihlusa.com promotion fills in as the 18\" sale price", st.setups[0].sale === "479.99" && !st.setups[1].sale, JSON.stringify(st.setups));
     ok("the photo comes from stihlusa.com", /stihl-ms271/.test(st.image || ""), st.image);
-    ok("bar & chain fill in with their own prices", /18" bar \$58\.99/.test(st.barChain) && /23 RM3 74 chain \$36\.99/.test(st.barChain), st.barChain);
+    ok("bar & chain fill in with their own prices", /18" bar · \$58\.99/.test(st.barChain) && /23 RM3 74 chain · \$36\.99/.test(st.barChain), st.barChain);
+    ok("each bar and chain shows its Ace SKU and STIHL part number", /bar · \$58\.99 · SKU 7027332 · MFG 3003 812 3317/.test(st.barChain) && /chain · \$36\.99 · SKU 7019556 · MFG 3695 005 0074/.test(st.barChain), st.barChain);
+    ok("a saw's sign has no works-with box", !String(st.fits || "").trim(), st.fits);
     ok("the features line fills in", /50\.2 cc/.test(st.detail || ""), st.detail);
     const stihlSvg = () => { const s = document.querySelector("#signHolder svg"); return s ? s.textContent : ""; };
     await page.waitForFunction((f) => { const t = (new Function("return " + f))()(); return t.includes("STIHL PROMO") && t.includes("BAR & CHAIN"); }, stihlSvg.toString(), { timeout: 15000 }).catch(() => {});
@@ -750,6 +752,69 @@ async function run() {
     await page.evaluate(async () => fetch("/api/stihl/import", { method: "DELETE" }));
     const back = await page.evaluate(async () => (await fetch("/api/lookup?q=1141%20200%200841%20US")).json());
     ok("going back to the built-in STIHL prices works", back.price === "529.99", back.price);
+
+    // ================= Home page search =================
+    console.log("→ Home page search box");
+    await page.click("#homeBtn");
+    await page.waitForSelector("#homeSearchInput");
+    ok("the search box asks what we can help find", (await page.getAttribute("#homeSearchInput", "placeholder")) === "What can I help you find today?");
+    ok("the sign-type cards are still below the search", await page.evaluate(() => {
+      const s = document.querySelector("#homeSearch"), g = document.querySelector("#gallery");
+      return !!s && !!g && (s.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING) && g.querySelectorAll(".g-card").length > 5;
+    }));
+    // plain words -> a list to pick from
+    await page.fill("#homeSearchInput", "drill");
+    await page.press("#homeSearchInput", "Enter");
+    await page.waitForSelector(".hs-card", { timeout: 20000 });
+    const cards = await page.$$eval(".hs-card .hs-name", (ns) => ns.map((n) => n.textContent));
+    ok("plain words list matching acehardware.com products", cards.length === 2 && cards.some((c) => /DeWalt/.test(c)) && cards.some((c) => /Craftsman/.test(c)), JSON.stringify(cards));
+    ok("a sale item's card shows its sale price", (await page.textContent('.hs-card:has-text("Craftsman")')).includes("$59.99"));
+    await shot("08-search-results");
+    // picking the on-sale one makes a Sale sign
+    await page.click('.hs-card:has-text("Craftsman")');
+    await page.waitForFunction(() => App.view === "editor" && App.typeId === "sale" && App.spec.price === "59.99", null, { timeout: 20000 }).catch(() => {});
+    let sp = await page.evaluate(() => ({ t: App.typeId, s: App.spec }));
+    ok("picking an item on sale opens a filled-in Sale sign", sp.t === "sale" && sp.s.sku === "3000004" && sp.s.price === "59.99" && sp.s.regPrice === "79.99", JSON.stringify({ t: sp.t, sku: sp.s.sku, p: sp.s.price, r: sp.s.regPrice }));
+    // an exact SKU skips the list
+    await page.click("#homeBtn");
+    await page.waitForSelector("#homeSearchInput");
+    await page.fill("#homeSearchInput", "3000003");
+    await page.press("#homeSearchInput", "Enter");
+    await page.waitForFunction(() => App.view === "editor" && App.spec.name === "DeWalt 20V MAX Drill Kit" && App.spec.price, null, { timeout: 20000 }).catch(() => {});
+    sp = await page.evaluate(() => ({ t: App.typeId, s: App.spec }));
+    ok("a SKU opens a filled-in Regular sign straight away", sp.t === "regular" && sp.s.sku === "3000003" && /^\d+\.\d\d$/.test(sp.s.price), JSON.stringify({ t: sp.t, n: sp.s.name, p: sp.s.price }));
+    ok("the new sign starts clean (nothing left from the last one)", !sp.s.regPrice);
+    // a STIHL model opens the STIHL sign
+    await page.click("#homeBtn");
+    await page.waitForSelector("#homeSearchInput");
+    await page.fill("#homeSearchInput", "MS 271");
+    await page.press("#homeSearchInput", "Enter");
+    await page.waitForFunction(() => App.view === "editor" && App.typeId === "stihl_product" && Array.isArray(App.spec.setups) && App.spec.setups.length === 2, null, { timeout: 20000 }).catch(() => {});
+    ok("a STIHL model opens the STIHL sign", await page.evaluate(() => App.typeId === "stihl_product" && App.spec.setups.length === 2));
+    // a STIHL search lists STIHL machines
+    await page.click("#homeBtn");
+    await page.waitForSelector("#homeSearchInput");
+    await page.fill("#homeSearchInput", "stihl chainsaw");
+    await page.press("#homeSearchInput", "Enter");
+    await page.waitForSelector(".hs-card.stihl", { timeout: 20000 }).catch(() => {});
+    ok("a STIHL search lists STIHL saws from the catalog", await page.evaluate(() => [...document.querySelectorAll(".hs-card.stihl .hs-name")].some((n) => /MS 271/.test(n.textContent))));
+    // the list is still there after looking at a sign and coming back
+    await page.click('.hs-card.stihl:has-text("MS 271")');
+    await page.waitForFunction(() => App.view === "editor" && App.typeId === "stihl_product", null, { timeout: 20000 }).catch(() => {});
+    ok("picking a STIHL saw from the list opens the STIHL sign", await page.evaluate(() => App.typeId === "stihl_product"));
+    // a pasted list goes to Bulk add
+    await page.click("#homeBtn");
+    await page.waitForSelector("#homeSearchInput");
+    await page.fill("#homeSearchInput", "3000003\n81995");
+    await page.click("#homeSearchGo");
+    await page.waitForSelector("#bulkModal.show", { timeout: 5000 }).catch(() => {});
+    ok("a pasted list of SKUs opens Bulk add with them", await page.evaluate(() => document.querySelector("#bulkModal").classList.contains("show") && /2 SKUs/.test(document.querySelector("#bulkCount").textContent)));
+    await page.click("#bulkModal .modal-close");
+    // nothing found
+    await page.fill("#homeSearchInput", "zzzz qqqq");
+    await page.press("#homeSearchInput", "Enter");
+    await page.waitForSelector(".hs-status.err", { timeout: 20000 }).catch(() => {});
+    ok("a search with no matches says so", /Nothing found/.test(await page.textContent("#homeSearchStatus")));
 
     await shot("07-final");
     ok("no page errors during the run", pageErrors.length === 0, pageErrors.join(" | "));

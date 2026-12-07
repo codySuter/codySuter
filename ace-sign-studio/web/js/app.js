@@ -493,13 +493,15 @@ function showGallery() {
   applyNavMode();
   work.innerHTML = `
     <div class="work-inner work-gallery">
+      <div id="homeSearch"></div>
       <div class="gallery-head">
-        <h2>What are we making today?</h2>
-        <p>Pick a sign type — live pricing fills in automatically from acehardware.com for store #${esc(Settings.get().storeCode)}. Every sign can go to the print queue.</p>
+        <h2>Or pick a sign type</h2>
+        <p>Live pricing fills in automatically from acehardware.com for store #${esc(Settings.get().storeCode)}. Every sign can go to the print queue.</p>
       </div>
       <div id="favStrip"></div>
       <div class="gallery${again ? " again" : ""}" id="gallery"></div>
     </div>`;
+  buildHomeSearch($("#homeSearch"));
   buildFavoritesStrip($("#favStrip"));
   $("#favStrip").dataset.sig = favStripSig();
   const g = $("#gallery");
