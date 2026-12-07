@@ -40,6 +40,28 @@ jobs:
           go-version: "1.26"
           cache-dependency-path: ace-sign-studio/go.sum
 
+      - name: Version is newer than the published release
+        # Store PCs only self-update to a strictly newer version.json. A
+        # change shipped without a version bump publishes fine but never
+        # reaches them (4.2.0 went out stamped 4.1.0 this way). Fail the PR
+        # instead. A manual re-run may republish the same version.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          new=$(sed -n 's/^VERSION="\([^"]*\)".*/\1/p' build.sh)
+          id=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/ace-sign-studio-windows" \
+                 --jq '.assets[] | select(.name=="version.json") | .id' 2>/dev/null || true)
+          if [ -z "$id" ]; then echo "No published version.json yet; skipping."; exit 0; fi
+          old=$(gh api -H "Accept: application/octet-stream" \
+                  "repos/${GITHUB_REPOSITORY}/releases/assets/$id" | jq -r .version)
+          echo "published: $old   this build: $new"
+          if [ "$new" = "$old" ] && [ "${{ github.event_name }}" = "workflow_dispatch" ]; then exit 0; fi
+          if [ "$new" = "$old" ] || [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -1)" != "$new" ]; then
+            echo "::error file=ace-sign-studio/build.sh::VERSION $new is not newer than the published $old. Bump VERSION in build.sh, appVersion in main.go, and add a changelog.js entry, or store PCs won't update."
+            exit 1
+          fi
+
       - name: gofmt
         run: test -z "$(gofmt -l .)"
 
