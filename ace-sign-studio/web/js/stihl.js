@@ -74,35 +74,25 @@ function stihlFillSpec(spec, res) {
   }
   spec.setups = setups.slice(0, STIHL_MAX_SETUPS).map((s, i) => Object.assign(s, { on: s.on && i < 4 }));
 
-  // BAR & CHAIN: one line per distinct bar/chain pairing
+  // BAR & CHAIN: one line per bar and per chain, with its price, Ace SKU
+  // and STIHL part number so staff can pull the right one off the wall
   const bc = [];
+  const ids = (p) => [p.ace ? `SKU ${p.ace}` : "", p.pn ? `MFG ${p.pn}` : ""].filter(Boolean).join(" · ");
   for (const s of st.setups || []) {
-    if (!s.bar && !s.chain) continue;
-    const parts = [];
-    if (s.bar) parts.push(`${s.barLen || ""} bar ${stihlMoney(s.bar.msrp)}`.trim());
-    if (s.chain) parts.push(`${(s.chain.label || "").replace(/^(\d+)([A-Z])/, "$1 $2")} chain ${stihlMoney(s.chain.msrp)}`.trim());
-    const line = parts.join(" · ");
-    if (!bc.includes(line)) bc.push(line);
+    const lines = [];
+    if (s.bar) lines.push([`${s.barLen || ""} bar`.trim(), stihlMoney(s.bar.msrp), ids(s.bar)].filter(Boolean).join(" · "));
+    if (s.chain) lines.push([`${(s.chain.label || "").replace(/^(\d+)([A-Z])/, "$1 $2")} chain`.trim(), stihlMoney(s.chain.msrp), ids(s.chain)].filter(Boolean).join(" · "));
+    for (const l of lines) if (!bc.includes(l)) bc.push(l);
   }
   spec.barChain = bc.join("\n");
 
-  // FITS (a part) or WORKS WITH (a machine)
+  // FITS for a part (a bar, chain or attachment lists its saws/machines).
+  // A machine's sign shows only its bar & chain (Cody, 2026-12-07).
   if (st.fits && st.fits.length) {
     spec.fitsTitle = "fits";
     spec.fits = st.fits.join(", ");
   } else {
-    const lines = [];
-    const lens = [];
-    for (const b of st.otherBars || []) {
-      const m = String(b.desc || "").match(/(\d{2})\s?in\./i);
-      if (m && !lens.includes(m[1])) lens.push(m[1]);
-    }
-    if (lens.length) lines.push(`Also takes ${lens.sort((a, b) => a - b).map((x) => x + '"').join(", ")} bars`);
-    for (const w of (st.worksWith || []).slice(0, 4 - lines.length)) {
-      lines.push(`${String(w.desc).replace(/\s*,\s*\d+cm\/?/i, " ").replace(/\s+/g, " ").trim()} ${stihlMoney(w.msrp)}`);
-    }
-    spec.fitsTitle = "works";
-    spec.fits = lines.join("\n");
+    spec.fits = "";
   }
   if (st.includes && !spec.barChain) spec.barChain = "Comes with: " + st.includes;
   // the features line belongs to this product: a blank one clears the last
@@ -126,25 +116,41 @@ function stihlInfoBox(x, y, w, h, title, text, field) {
   m += svgText(x + pad, y + pad + head * 0.8, title, "RobotoBlack", head, STIHL_ORANGE, { anchor: "start", letterSpacing: (head * 0.06).toFixed(2) });
   const bodyTop = y + pad + head * 1.25;
   const bodyH = y + h - pad - bodyTop;
-  // wrap every line into the box width, then fit the block's height
-  let size = Math.min(head * 0.95, bodyH / Math.max(1, lines.length) / 1.3);
+  // a wide, short box (landscape) splits its lines into two columns so the
+  // text stays readable: bar & chain for one setup on the left, the next on
+  // the right
+  const cols = lines.length >= 2 && w > h * 2.6 ? 2 : 1;
+  const colGap = pad * 1.5;
+  const colW = (w - 2 * pad - (cols - 1) * colGap) / cols;
+  const per = Math.ceil(lines.length / cols);
+  const groups = [];
+  for (let c = 0; c < cols; c++) groups.push(lines.slice(c * per, (c + 1) * per));
+  // wrap every line into its column, then fit the block's height
+  let size = Math.min(head * 0.95, bodyH / Math.max(1, per) / 1.3);
   let wrapped = [];
-  for (let tries = 0; tries < 6; tries++) {
-    wrapped = [];
-    for (const l of lines) {
-      const fit = balancedLines(l, "RobotoMedium", size, w - 2 * pad, 3);
-      for (const wl of fit.lines) wrapped.push({ text: wl, size: Math.min(size, fit.size) });
-    }
-    if (wrapped.length * size * 1.3 <= bodyH || size <= 7) break;
+  for (let tries = 0; tries < 8; tries++) {
+    wrapped = groups.map((g) => {
+      const out = [];
+      for (const l of g) {
+        const fit = balancedLines(l, "RobotoMedium", size, colW, 3);
+        for (const wl of fit.lines) out.push({ text: wl, size: Math.min(size, fit.size) });
+      }
+      return out;
+    });
+    const tallest = Math.max(...wrapped.map((g) => g.length));
+    if (tallest * size * 1.3 <= bodyH || size <= 7) break;
     size = Math.max(7, size * 0.88);
   }
-  let ly = bodyTop + size;
   m += `<g data-field="${field}">`;
-  for (const wl of wrapped) {
-    if (ly > y + h - pad * 0.5) break;
-    m += svgText(x + pad, ly, wl.text, "RobotoMedium", wl.size, INK, { anchor: "start", field });
-    ly += size * 1.3;
-  }
+  wrapped.forEach((g, c) => {
+    const x0 = x + pad + c * (colW + colGap);
+    let ly = bodyTop + size;
+    for (const wl of g) {
+      if (ly > y + h - pad * 0.5) break;
+      m += svgText(x0, ly, wl.text, "RobotoMedium", wl.size, INK, { anchor: "start", field });
+      ly += size * 1.3;
+    }
+  });
   return m + `</g>`;
 }
 

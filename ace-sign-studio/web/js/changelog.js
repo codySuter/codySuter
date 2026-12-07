@@ -9,6 +9,17 @@
 
 const CHANGELOG = [
   {
+    version: "4.3.0",
+    date: "December 2026",
+    notes: [
+      "Home now starts with a search box: “What can I help you find today?” Type a SKU, UPC, STIHL part number or model, and the right sign opens already filled in: a STIHL sign for STIHL items, a Sale sign when the item is on sale, otherwise a Regular sign.",
+      "Type plain words like “cordless drill” to see matching products from acehardware.com (and STIHL items when you search for STIHL). Click one to make its sign.",
+      "Paste a list of SKUs into the search box to add them all with Bulk add.",
+      "The sign-type cards are still right below the search box.",
+      "STIHL signs: the Bar & Chain box now lists each bar and chain with its price, Ace SKU and STIHL part number (MFG). Saw signs no longer show a “Works with” box.",
+    ],
+  },
+  {
     version: "4.2.0",
     date: "December 2026",
     notes: [

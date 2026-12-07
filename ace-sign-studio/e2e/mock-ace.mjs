@@ -17,6 +17,7 @@ export function startMockAce() {
   const products = {
     81995: { name: "Ace Premium Wild Bird Food 20 lb", price: 12.99, sale: null },
     3000003: { name: "DeWalt 20V MAX Drill Kit", price: 129.0, sale: null },
+    3000004: { name: "Craftsman V20 Cordless Drill", price: 79.99, sale: 59.99 },
     2000002: { name: "Scotts Turf Builder 5M", price: 24.99, sale: 19.99 },
     8315087: { name: "Warmup Product", price: 1.0, sale: null }, // session warmup page
   };
@@ -44,6 +45,21 @@ export function startMockAce() {
 
     if (path.startsWith("/img/")) {
       res.writeHead(200, { "Content-Type": "image/png" }).end(PNG);
+      return;
+    }
+
+    // Mozu storefront product search (home page search box)
+    if (path === "/api/commerce/catalog/storefront/productsearch/search/" || path === "/api/commerce/catalog/storefront/productsearch/search") {
+      const words = (url.searchParams.get("query") || "").toLowerCase().split(/\s+/).filter(Boolean);
+      const base = `http://127.0.0.1:${server.address().port}`;
+      const items = Object.entries(products)
+        .filter(([code, p]) => code !== "8315087" && words.every((w) => p.name.toLowerCase().includes(w)))
+        .map(([code, p]) => ({
+          productCode: code,
+          content: { productName: p.name, productImages: [{ imageUrl: `${base}/img/${code}.png` }] },
+          price: Object.assign({ price: p.price }, p.sale != null ? { salePrice: p.sale } : {}),
+        }));
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ startIndex: 0, items, totalCount: items.length }));
       return;
     }
 
