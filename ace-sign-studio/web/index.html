@@ -144,6 +144,14 @@
       </div>
       <div class="f-help">Works out of the box — the store's sync connection is built into the app. The print queue stays per-computer; save it as a batch to hand it to another PC.</div>
       <div class="f-help" id="syncStatus" style="font-weight:600"></div>
+      <label class="f-label">STIHL prices</label>
+      <div class="f-help" id="stihlStatus" style="font-weight:600">Loading…</div>
+      <div class="f-row" style="align-items:center;margin-top:6px">
+        <button class="btn btn-secondary" id="stihlImportBtn" style="flex:0 0 auto">Import STIHL price file…</button>
+        <button class="btn btn-ghost btn-sm" id="stihlResetBtn" style="flex:0 0 auto;display:none">Use the built-in prices</button>
+      </div>
+      <input type="file" id="stihlFile" accept=".csv,text/csv" style="display:none">
+      <div class="f-help">STIHL items are priced at STIHL's MSRP. When STIHL sends a new Dealer Price File (.csv), import it here. Your cost (Dealer Price) is removed on import and never shows on a sign. Do this on each store computer.</div>
       <details class="bulk-box" id="advancedSettings" style="margin-top:8px">
         <summary>Advanced — store, printer &amp; sync setup</summary>
         <div class="bulk-inner">
@@ -253,6 +261,7 @@
 <script src="js/barcode.js"></script>
 <script src="js/render-ace.js"></script>
 <script src="js/render-custom.js"></script>
+<script src="js/stihl.js"></script>
 <script src="js/signtypes.js"></script>
 <script src="js/layout.js"></script>
 <script src="js/pdf.js"></script>

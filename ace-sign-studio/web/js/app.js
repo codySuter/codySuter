@@ -1093,6 +1093,7 @@ function restoreEditorFocus(f) {
 }
 
 function buildEditorFields(t) {
+  _sizeNudgeShown = {};
   const host = $("#editorFields");
   const baseline = App._fieldBaseline;
   host.innerHTML = "";
@@ -1150,6 +1151,18 @@ function buildEditorFields(t) {
     // Big Text sign's "mode" selector).
     if (f.modes && !f.modes.includes(App.spec.mode)) continue;
     if (f.kind === "products") { buildProductsEditor(t, host); continue; }
+    if (f.kind === "setups") {
+      buildStihlSetupsEditor(host, () => { edited("setups"); paintAllFieldMessages(); });
+      const nudge = sizeNudgeFor(t, "setups");
+      const lab = nudge && host.lastChild.querySelector(".f-label");
+      if (lab) {
+        const row = el("div", "f-label-row");
+        lab.before(row);
+        row.appendChild(lab);
+        row.appendChild(nudge);
+      }
+      continue;
+    }
     const dest = FINE_KEYS[f.key] ? fineBody : host;
     if (f.kind === "seg") {
       // Segmented style picker; changing it re-filters the fields above.
@@ -1174,7 +1187,8 @@ function buildEditorFields(t) {
     }
     if (f.kind === "sku") {
       const box = fieldBox(f, host);
-      box.appendChild(labelEl(f.label));
+      const nudge = sizeNudgeFor(t, f.key);
+      box.appendChild(nudge ? labelRow(labelEl(f.label), nudge) : labelEl(f.label));
       const inp = inputEl("text", App.spec.sku || "", "e.g. 7135975 — or paste a product URL");
       inp.dataset.field = "sku";
       const status = el("div", "lookup-status");
@@ -1200,7 +1214,7 @@ function buildEditorFields(t) {
               const si2 = $("#editorFields [data-field=\"sku\"]");
               if (si2) si2.dataset.lookup = "ok";
             }
-          } else if (!t.fields.some((x) => x.key === "regPrice")) {
+          } else if (!t.fields.some((x) => x.key === "regPrice") && t.id !== "stihl_product") {
             // a sign with no regular-price spot: say so, offer the Sale sign
             const hint = el("div", "sale-hint");
             hint.innerHTML = `This item is on sale: <b>$${esc(si.sale)}</b> (reg. $${esc(si.reg)}). The sale price is filled in above.`;
@@ -1216,6 +1230,16 @@ function buildEditorFields(t) {
           if (t.fields.some((x) => x.key === "regPrice") && t.id !== "was_now") setField("regPrice", "");
         }
         if (res.imageUrl) { App.spec.image = res.imageUrl; refreshImageDrop(); }
+        if (stihlAfterLookup(typeById(App.typeId) || t, res, status)) {
+          // the STIHL sign gained prices, boxes and a features line: redraw
+          // the form and keep the lookup's check mark on the new SKU box
+          const keepCls = status.className, keepHtml = status.innerHTML;
+          buildEditorFields(typeById(App.typeId) || t);
+          const st2 = $("#editorFields .lookup-status");
+          if (st2) { st2.className = keepCls; st2.innerHTML = keepHtml; }
+          const si3 = $("#editorFields [data-field=\"sku\"]");
+          if (si3) si3.dataset.lookup = "ok";
+        }
         const cur = typeById(App.typeId) || t;
         for (const k of applyDerived(cur, App.spec, "*")) setField(k, App.spec[k]);
         App._lookupGlide = performance.now(); // the next redraw glides the sign into its filled-in state
@@ -1295,7 +1319,8 @@ function buildEditorFields(t) {
       continue;
     }
     const box = fieldBox(f, dest);
-    box.appendChild(labelEl(f.label));
+    const nudge = sizeNudgeFor(t, f.key);
+    box.appendChild(nudge ? labelRow(labelEl(f.label), nudge) : labelEl(f.label));
     let wrap = null, inp;
     if (f.kind === "money") {
       wrap = el("div", "prefix-wrap");
@@ -1395,6 +1420,7 @@ function buildScaleSliders(t, host) {
   reset.onclick = () => {
     App.spec.scale = {};
     buildScaleSliders(t, host);
+    syncSizeNudges();
     schedulePreview();
   };
   head.appendChild(reset);
@@ -1424,6 +1450,7 @@ function buildScaleSliders(t, host) {
       val.textContent = slider.value + "%";
       val.classList.toggle("tuned", slider.value !== "100");
       updateReset();
+      syncSizeNudges();
       schedulePreview();
     });
     slider.addEventListener("dblclick", () => {
@@ -1537,6 +1564,76 @@ function maybeResetScaleForNewSku(newSku, t, host) {
 }
 
 function labelEl(text) { return el("label", "f-label", text); }
+
+/* ---------- text size buttons ----------
+   A− / A+ right beside a field's label: the easy way to make that part of
+   the sign smaller or bigger. They drive the same spec.scale factors as
+   the Element sizes sliders (kept in sync), so the layout re-fits the
+   same way. One pair per part, on the first field that feeds it. */
+const FIELD_SIZE_KEYS = {
+  name: "name", category: "name", message: "name",
+  price: "price", regPrice: "price", savings: "price", percent: "price", qty: "price", setups: "price",
+  detail: "footer", sku: "footer", barChain: "info", fits: "info",
+};
+let _sizeNudgeShown = {};
+function sizeKeyForField(t, fieldKey) {
+  let k = FIELD_SIZE_KEYS[fieldKey];
+  if (fieldKey === "detail" && t.id === "stihl_product") k = "detail";
+  if (!k) return null;
+  return scalablesForType(t).some((d) => d.key === k) ? k : null;
+}
+function sizeNudgeFor(t, fieldKey) {
+  const key = sizeKeyForField(t, fieldKey);
+  if (!key || _sizeNudgeShown[key]) return null;
+  _sizeNudgeShown[key] = true;
+  const label = (scalablesForType(t).find((d) => d.key === key) || {}).label || "this part";
+  const wrap = el("span", "size-nudge");
+  wrap.dataset.scaleKey = key;
+  const pct = el("button", "size-nudge-val");
+  pct.type = "button";
+  const paint = () => {
+    const v = Math.round(((App.spec.scale || {})[key] || 1) * 100);
+    pct.textContent = v + "%";
+    pct.classList.toggle("tuned", v !== 100);
+    pct.title = v === 100 ? "Automatic size" : "Back to the automatic size";
+  };
+  const setTo = (v) => {
+    const sc = App.spec.scale || (App.spec.scale = {});
+    sc[key] = Math.round(Math.min(SCALE_MAX, Math.max(SCALE_MIN, v)) * 100) / 100;
+    App.spec._scaleSku = String(App.spec.sku || "");
+    paint();
+    syncScaleSliders();
+    schedulePreview();
+  };
+  const minus = el("button", "size-nudge-btn", "A−");
+  minus.type = "button";
+  minus.title = `Smaller ${label.toLowerCase()}`;
+  minus.onclick = () => setTo(((App.spec.scale || {})[key] || 1) - 0.1);
+  const plus = el("button", "size-nudge-btn big", "A+");
+  plus.type = "button";
+  plus.title = `Bigger ${label.toLowerCase()}`;
+  plus.onclick = () => setTo(((App.spec.scale || {})[key] || 1) + 0.1);
+  pct.onclick = () => setTo(1);
+  wrap.appendChild(minus); wrap.appendChild(pct); wrap.appendChild(plus);
+  paint();
+  return wrap;
+}
+/* A field label with its size buttons on the right. */
+function labelRow(label, nudge) {
+  const row = el("div", "f-label-row");
+  row.appendChild(label);
+  row.appendChild(nudge);
+  return row;
+}
+/* Keep every size button pair in step with spec.scale. */
+function syncSizeNudges() {
+  const sc = App.spec.scale || {};
+  $$("#editorFields .size-nudge").forEach((w) => {
+    const v = Math.round((sc[w.dataset.scaleKey] || 1) * 100);
+    const pct = w.querySelector(".size-nudge-val");
+    if (pct) { pct.textContent = v + "%"; pct.classList.toggle("tuned", v !== 100); }
+  });
+}
 /* A text box that looks like a one-line input but takes Enter as a line
    break on the sign, growing as lines are added. */
 function multilineInput(value) {
@@ -1669,7 +1766,7 @@ function refreshImageDrop() {
     showThumb(prev, src);
     prev.style.display = "";
     clear.style.display = "";
-    note.innerHTML = App.spec._customImage ? "Using your custom photo." : "Photo from acehardware.com.<br>Click to replace, or drag a new one here.";
+    note.innerHTML = App.spec._customImage ? "Using your custom photo." : `Photo from ${/stihlusa\.com/.test(String(App.spec.image || "")) ? "stihlusa.com" : "acehardware.com"}.<br>Click to replace, or drag a new one here.`;
   } else {
     prev.style.display = "none";
     clear.style.display = "none";
@@ -2016,7 +2113,7 @@ function refreshProductImage(host, spec) {
     showThumb(prev, /^https?:\/\//.test(spec.image) ? `/api/img?u=${encodeURIComponent(spec.image)}` : spec.image);
     prev.style.display = "";
     clear.style.display = "";
-    note.innerHTML = spec._customImage ? "Using your custom photo." : "Photo from acehardware.com.<br>Click to replace, or drag a new one here.";
+    note.innerHTML = spec._customImage ? "Using your custom photo." : `Photo from ${/stihlusa\.com/.test(String(spec.image || "")) ? "stihlusa.com" : "acehardware.com"}.<br>Click to replace, or drag a new one here.`;
   } else {
     prev.style.display = "none";
     clear.style.display = "none";
@@ -2840,6 +2937,7 @@ function syncScaleSliders() {
   });
   const reset = $("#scaleResetBtn");
   if (reset) reset.disabled = !Object.keys(sc).some((k) => sc[k] && sc[k] !== 1);
+  syncSizeNudges();
 }
 
 /* ---------------- queue rail ---------------- */
@@ -3234,7 +3332,7 @@ function showToast(text, opts) {
 /* Types whose price fields map 1:1 onto lookup results. Everything else
    (percent/BOGO/savings…) is hand-entered and left alone. */
 const PRICE_REFRESH_TYPES = {
-  regular: true, sale: true, big_text: true, stihl_clearance: true,
+  regular: true, sale: true, big_text: true, stihl_clearance: true, stihl_product: true,
   arrow_up: true, arrow_down: true, arrow_left: true, arrow_right: true,
 };
 let _refreshingPrices = false;
@@ -3245,6 +3343,7 @@ let _refreshingPrices = false;
    rewritten from nothing — a Sale sign demoted that way would print its
    discount as the regular price), else whether type/prices changed. */
 function applyPriceResult(q, res) {
+  if (q.typeId === "stihl_product") return stihlApplyPriceResult(q, res);
   const si = res.ok ? saleInfo(res) : { onSale: false };
   const plain = res.ok ? (res.price || res.listPrice || "") : "";
   if (!res.ok || (!si.onSale && !plain)) return null;
@@ -4165,6 +4264,7 @@ function initBulk() {
           };
           let addType = typeId;
           if (typeId === "regular" && si.onSale) addType = "sale";
+          if (typeId === "stihl_product") stihlFillSpec(spec, res);
           if (typeId === "was_now") {
             // clearance: today's shelf price is the WAS; the NOW comes from
             // the sale price, or gets set by hand (click the queued sign)
@@ -4247,6 +4347,7 @@ function openSettings() {
   $("#setMargin").value = String(s.margin);
   $("#setTemplateSku").value = s.templateSku || "81995";
   initSettingsUpdates();
+  initStihlSettings();
   $("#settingsModal").classList.add("show");
   $("#settingsSave").onclick = () => {
     const prevTemplate = Settings.get().templateSku || "81995";

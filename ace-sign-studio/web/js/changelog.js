@@ -9,6 +9,17 @@
 
 const CHANGELOG = [
   {
+    version: "4.2.0",
+    date: "December 2026",
+    notes: [
+      "STIHL items know their own prices: look up an Ace SKU, a STIHL part number (with or without spaces), a UPC or a model like “MS 271” and the sign uses STIHL MSRP from the STIHL price file.",
+      "New STIHL Product sign in STIHL orange: a price for each setup (like 18\" and 20\" bars), the matching bar and chain with their prices, and a box listing what a part fits or what a saw works with.",
+      "Photos for STIHL machines come from stihlusa.com (the Ace photo is used when stihlusa.com has none). When stihlusa.com shows a lower promo price, the sign shows it as the sale price with STIHL PROMO.",
+      "Settings has an “Import STIHL price file” button for when STIHL sends a new price file, and a button to go back to the built-in prices.",
+      "Easier text sizes: A− and A+ buttons beside each sign field make that text smaller or bigger. Click the % to go back to automatic.",
+    ],
+  },
+  {
     version: "4.1.0",
     date: "November 2026",
     notes: [
