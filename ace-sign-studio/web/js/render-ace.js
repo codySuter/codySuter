@@ -195,6 +195,21 @@ function blackChip(cx, top, text, fontSize, field) {
   };
 }
 
+/* The regular price on a sale/promo sign, struck through in red so the
+   saving is obvious at a glance (Cody, 2026-12-08) — same look as the
+   clearance signs' WAS price. Returns { markup, h }. */
+function struckRegPrice(cx, top, text, fontSize, maxW, field) {
+  let sz = fontSize;
+  const tw = () => textWidth(text, "RobotoBold", sz);
+  if (maxW && tw() > maxW * 0.9) sz *= (maxW * 0.9) / tw();
+  const w = tw();
+  const y = top + sz * 0.85;
+  const strikeY = top + sz * 0.55;
+  let m = svgText(cx, y, text, "RobotoBold", sz, GRAY11, { field });
+  m += `<line data-strike="1" x1="${(cx - w / 2 - sz * 0.12).toFixed(2)}" y1="${strikeY.toFixed(2)}" x2="${(cx + w / 2 + sz * 0.12).toFixed(2)}" y2="${strikeY.toFixed(2)}" stroke="${ACE_RED}" stroke-width="${Math.max(1.6, sz * 0.09).toFixed(2)}"/>`;
+  return { markup: m, w, h: sz * 1.15 };
+}
+
 /* Largest font size (≤ fontSize) at which a black chip of `text` still
    fits in maxW — tall, narrow sizes (5×7, 3×5) need it. */
 function chipFitSize(text, fontSize, maxW) {
@@ -612,8 +627,7 @@ AceRenderers.sale = (spec, W, H) => {
       m += blk.markup; y += blk.h + st.gap;
     }
     if (hasReg) {
-      const reg = blackChip(cx, y, `REG. ${fmtMoney(s.regPrice)}`, regSize, "regPrice");
-      m += reg.markup;
+      m += struckRegPrice(cx, y, `REG. ${fmtMoney(s.regPrice)}`, regSize * 1.15, availW, "regPrice").markup;
     }
     return { markup: m, h: availH };
   });
@@ -770,7 +784,7 @@ AceRenderers.instant_savings = (spec, W, H) =>
       y += blk.h + st.gap;
     }
     if (s.regPrice) {
-      m += blackChip(cx, y, `REG. ${fmtMoney(s.regPrice)}`, regSize, "regPrice").markup;
+      m += struckRegPrice(cx, y, `REG. ${fmtMoney(s.regPrice)}`, regSize * 1.15, availW, "regPrice").markup;
     }
     return { markup: m, h: availH };
   });
