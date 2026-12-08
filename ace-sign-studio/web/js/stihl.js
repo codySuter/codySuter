@@ -411,7 +411,15 @@ function stihlPriceTable(x, top, w, h, setups) {
       m += struckRegPrice(x + w / 2, by + regSize * 0.3, reg, regSize, w, "setups").markup;
       by += regSize * 1.6;
     }
-    if (skuH) m += stihlSkuBarcode(x + w / 2, by + 4, r.ace, w * 0.6, skuH - 4).markup;
+    if (skuH) {
+      const bc = stihlSkuBarcode(x + w / 2, by + 4, r.ace, w * 0.6, skuH - 4);
+      m += bc.markup;
+      by += 4 + bc.h;
+    }
+    // centre the price (and its barcode) in the space it was given, so a
+    // price block held back by its width doesn't sit high (Cody, 2026-12-08)
+    const spare = top + h - by;
+    if (spare > 2) m = `<g transform="translate(0 ${(spare / 2).toFixed(2)})">${m}</g>`;
     return m;
   }
   const rowH = availH / rows.length;
@@ -478,7 +486,10 @@ AceRenderers.stihl_product = async (spec, W_in, H_in) => {
   const logoURI = null;
   const dates = formatSaleDates(spec.startDate, spec.endDate);
   const header = signHeader(W, H, frame, logoURI, dates, small, noLogo, elemScale(spec, "logo"));
-  const footer = skuFooter(W, H, frame, spec.sku, "", spec.storeLine, spec.barcode, elemScale(spec, "footer"), qrURLFor(spec));
+  // the price rows already print each Ace SKU under its barcode, so the
+  // footer doesn't repeat it (Cody, 2026-12-08)
+  const rowSkus = (Array.isArray(spec.setups) ? spec.setups : []).some((r) => r.on !== false && (r.price || r.sale) && STIHL_SKU_RE.test(String(r.ace || "")));
+  const footer = skuFooter(W, H, frame, rowSkus ? "" : spec.sku, "", spec.storeLine, spec.barcode, elemScale(spec, "footer"), qrURLFor(spec));
   const cx = W / 2;
   const maxW = W - 2 * frame.margin - 2 * Math.max(10, W * 0.03);
   const left = cx - maxW / 2;

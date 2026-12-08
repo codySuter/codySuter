@@ -9,6 +9,13 @@
 
 const CHANGELOG = [
   {
+    version: "5.0.2",
+    date: "December 2026",
+    notes: [
+      "STIHL signs: a single price and its barcode sit centered in their space, and the SKU is no longer repeated at the bottom (it's under each barcode).",
+    ],
+  },
+  {
     version: "5.0.1",
     date: "December 2026",
     notes: [
