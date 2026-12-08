@@ -9,6 +9,16 @@
 
 const CHANGELOG = [
   {
+    version: "5.1.0",
+    date: "December 2026",
+    notes: [
+      "A cleaner sign editor. The form has two tabs: Details (SKU, name, prices, photo, dates) and Look (layout and color, the parts of the sign, extra text and pictures, barcode and QR). A red dot on Look means this sign's look was changed.",
+      "Parts of the sign: one list with a row per part. Switch a part off to hide it, use − and + to make it smaller or bigger, and Move to nudge it. This replaces the size buttons beside each field, the size sliders and the separate Move list.",
+      "The sign sizes take one compact row, so the preview is bigger and Add to Queue stays in view on smaller screens.",
+      "STIHL signs: each price gets its own small card with labeled Price, Promo price and Ace SKU boxes, so nothing gets cut off.",
+    ],
+  },
+  {
     version: "5.0.3",
     date: "December 2026",
     notes: [

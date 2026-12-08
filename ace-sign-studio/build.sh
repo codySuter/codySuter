@@ -6,9 +6,9 @@
 set -e
 cd "$(dirname "$0")"
 
-VERSION="5.0.3"
+VERSION="5.1.0"
 # One-line summary shown in the in-app update banner for older versions.
-NOTES="Ace Sign Studio 5.0: STIHL KombiMotor signs no longer show a Bar & Chain box; what comes with the tool gets its own box."
+NOTES="Ace Sign Studio 5.1: a cleaner sign editor. Details and Look tabs, one list for every part of the sign, and a bigger preview."
 # Updates are served from the stable GitHub Release (CI uploads the exe +
 # this manifest there on every green build) — the exe is not in git.
 DL_BASE="https://github.com/codysuter/codysuter/releases/download/ace-sign-studio-windows"

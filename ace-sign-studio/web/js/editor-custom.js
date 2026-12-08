@@ -20,22 +20,6 @@ const ARRANGEMENTS = [
 ];
 const NUDGE_STEP = 0.01; // 1% of the sign per click
 
-/* A collapsible editor section whose open/closed state is remembered. */
-function editorSection(id, title, defaultOpen) {
-  const d = el("details", "ed-section");
-  d.id = id;
-  let open = defaultOpen;
-  try { const v = localStorage.getItem("acesignstudio.sec." + id); if (v != null) open = v === "open"; } catch (e) {}
-  d.open = open;
-  d.addEventListener("toggle", () => {
-    try { localStorage.setItem("acesignstudio.sec." + id, d.open ? "open" : "closed"); } catch (e) {}
-  });
-  d.appendChild(el("summary", null, title));
-  const body = el("div", "ed-body");
-  d.appendChild(body);
-  return { d, body };
-}
-
 function swatchRow(colors, current, onPick, opts) {
   const o = opts || {};
   const row = el("div", "swatches");
@@ -81,7 +65,7 @@ function segRow(options, current, onPick) {
 
 /* ---------- Layout & color ---------- */
 function buildLayoutSection(t, host) {
-  const { d, body } = editorSection("secLayout", "Layout & color", false);
+  const { d, body } = lookGroup("secLayout", "Layout & color", null);
   const rebuild = () => { buildEditorFields(t); schedulePreview(); };
   const spec = App.spec;
   if (ARRANGE_TYPES.has(t.id)) {
@@ -102,49 +86,11 @@ function buildLayoutSection(t, host) {
   }, { custom: true }));
   body.appendChild(el("div", "f-help", "Ace Red is the brand color. Others are for seasonal or department signs; the Ace logo always stays red."));
 
-  if (t.id !== "multi") {
-    const parts = scalablesForType(t).filter((p) => !(spec.hide && spec.hide[p.key]));
-    if (parts.length) {
-      body.appendChild(labelEl("Move a part"));
-      body.appendChild(el("div", "f-help", "Nudge a part a little at a time. The ↺ button puts it back."));
-      const n = spec.nudge || {};
-      for (const p of parts) {
-        const row = el("div", "nudge-row");
-        row.appendChild(el("span", "nudge-name", p.label));
-        const cur = n[p.key] || { x: 0, y: 0 };
-        const push = (dx, dy) => {
-          const nn = Object.assign({}, spec.nudge);
-          const c = Object.assign({ x: 0, y: 0 }, nn[p.key]);
-          c.x = Math.max(-NUDGE_MAX, Math.min(NUDGE_MAX, Math.round((c.x + dx) * 100) / 100));
-          c.y = Math.max(-NUDGE_MAX, Math.min(NUDGE_MAX, Math.round((c.y + dy) * 100) / 100));
-          if (!c.x && !c.y) delete nn[p.key]; else nn[p.key] = c;
-          if (Object.keys(nn).length) spec.nudge = nn; else delete spec.nudge;
-          rebuild();
-        };
-        for (const [lbl, dx, dy, tip] of [["←", -NUDGE_STEP, 0, "left"], ["↑", 0, -NUDGE_STEP, "up"], ["↓", 0, NUDGE_STEP, "down"], ["→", NUDGE_STEP, 0, "right"]]) {
-          const b = el("button", "nudge-btn", lbl);
-          b.type = "button";
-          b.title = `Move ${p.label.toLowerCase()} ${tip}`;
-          b.onclick = () => push(dx, dy);
-          row.appendChild(b);
-        }
-        const moved = cur.x || cur.y;
-        const rs = el("button", "nudge-btn nudge-reset", "↺");
-        rs.type = "button";
-        rs.title = "Put it back";
-        rs.disabled = !moved;
-        rs.onclick = () => push(-cur.x, -cur.y);
-        row.appendChild(rs);
-        if (moved) row.appendChild(el("span", "nudge-moved", "moved"));
-        body.appendChild(row);
-      }
-    }
-  }
-  const anything = spec.arrange || (spec.style && spec.style.accent) || hasNudges(spec);
+  const anything = spec.arrange || (spec.style && spec.style.accent);
   if (anything) {
-    const reset = el("button", "btn btn-ghost btn-sm", "Back to the standard layout");
+    const reset = el("button", "btn btn-ghost btn-sm", "Back to the standard layout & color");
     reset.style.marginTop = "12px";
-    reset.onclick = () => { delete spec.arrange; delete spec.style; delete spec.nudge; rebuild(); };
+    reset.onclick = () => { delete spec.arrange; delete spec.style; rebuild(); };
     body.appendChild(reset);
   }
   host.appendChild(d);
@@ -189,12 +135,11 @@ function acceptExtraPicture(file) {
 function buildExtrasSection(t, host) {
   const spec = App.spec;
   const list = Array.isArray(spec.extras) ? spec.extras : [];
-  const { d, body } = editorSection("secExtras", `Extra text & pictures${list.length ? ` (${list.length})` : ""}`, list.length > 0);
+  const { d, body } = lookGroup("secExtras", `Extra text & pictures${list.length ? ` (${list.length})` : ""}`, null);
   const rebuild = () => { buildEditorFields(t); schedulePreview(); };
   const add = (kind) => {
     spec.extras = (Array.isArray(spec.extras) ? spec.extras : []).concat([newExtra(kind)]);
     App._focusExtra = spec.extras.length - 1;
-    try { localStorage.setItem("acesignstudio.sec.secExtras", "open"); } catch (e) {}
     rebuild();
   };
   body.appendChild(el("div", "f-help", "Add your own words (like “NEW!” or “Limit 2”) or a picture. Drag a box on the preview to move it, or drag its corner dot to resize it."));

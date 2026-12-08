@@ -565,8 +565,6 @@ label.f-label:first-child{margin-top:0}
 .f-field>.f-check{margin-top:0}
 .fine-body>.f-field{margin-top:10px}
 .fine-body>.f-field:first-child{margin-top:0}
-#toggleWrap,#scaleWrap{margin-top:16px;padding-top:12px;border-top:1px solid var(--border)}
-#toggleWrap>.f-help,#scaleWrap>.f-help{margin:-2px 0 8px}
 .scale-head{align-items:center}
 .scale-head label.f-label{margin:0;flex:1}
 
@@ -1302,22 +1300,19 @@ body.elem-dragging,body.elem-dragging *{cursor:ns-resize !important;user-select:
   body.sku-busy .preview-stage::before{animation:none;background:var(--ace-red);opacity:.45}
 }
 
-/* ---------- text size buttons (A− 100% A+) beside a field label ---------- */
-.f-label-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 6px}
-.f-label-row label.f-label{margin:0}
-.f-field:first-child .f-label-row{margin-top:0}
-.size-nudge{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:999px;background:var(--surface);overflow:hidden;flex:0 0 auto}
-.size-nudge-btn{border:0;background:none;padding:3px 9px;font:700 12px/1 Roboto,system-ui,sans-serif;color:var(--text-2);cursor:pointer;min-height:26px}
-.size-nudge-btn.big{font-size:15px}
-.size-nudge-btn:hover{background:var(--surface-alt);color:var(--ace-red)}
-.size-nudge-val{border:0;border-left:1px solid var(--border);border-right:1px solid var(--border);background:none;padding:3px 6px;font:600 11px/1 Roboto,system-ui,sans-serif;color:var(--text-3);min-width:42px;min-height:26px;cursor:pointer}
-.size-nudge-val.tuned{color:var(--ace-red)}
-
 /* ---------- STIHL sign: one row per price ---------- */
 .stihl-setups{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
-.stihl-setup{display:grid;grid-template-columns:auto minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr) auto;gap:6px;align-items:center}
-.stihl-setup.off .f-input{opacity:.45}
-.stihl-setup input[type=checkbox]{width:18px;height:18px;accent-color:var(--ace-red)}
+.stihl-setups{gap:8px}
+.stihl-setup{border:1px solid var(--border);border-radius:9px;padding:8px 10px 10px;background:var(--surface-alt)}
+.stihl-setup-top{display:flex;align-items:center;gap:8px}
+.stihl-setup-top .stihl-label{flex:1;min-width:0;font-weight:700}
+.stihl-setup-top .q-btn{background:none;border:none;color:var(--text-3);cursor:pointer;font-size:14px;padding:4px 6px;border-radius:6px}
+.stihl-setup-top .q-btn:hover{color:var(--error);background:var(--error-bg)}
+.stihl-setup-nums{display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:8px;margin-top:8px;padding-left:26px}
+.stihl-cell{display:flex;flex-direction:column;gap:3px;min-width:0}
+.stihl-cap{font-size:10.5px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;color:var(--text-3)}
+.stihl-setup.off .f-input,.stihl-setup.off .stihl-cap{opacity:.45}
+.stihl-setup input[type=checkbox]{width:18px;height:18px;accent-color:var(--ace-red);flex:none;margin:0}
 
 /* ---------- home page search (4.3.0) ---------- */
 .home-search{display:flex;align-items:flex-start;gap:10px;background:var(--surface,#fff);border:2px solid var(--border,#d4d4d8);border-radius:14px;padding:10px 10px 10px 16px;box-shadow:0 2px 10px rgba(0,0,0,.05);transition:border-color var(--t-fast,.15s)}
@@ -1352,3 +1347,98 @@ body.elem-dragging,body.elem-dragging *{cursor:ns-resize !important;user-select:
 #homeSearch{margin:4px 0 18px}
 .home-search .hs-input{flex:1 1 auto;min-width:0;width:auto}
 .home-search .hs-go{flex:0 0 auto;width:auto}
+
+/* ============================================================
+   Editor layout (5.1): Details / Look tabs, one Parts list,
+   compact size row, bigger preview, Add to Queue always in view.
+   ============================================================ */
+.editor-grid{grid-template-columns:minmax(340px,420px) minmax(0,1fr)}
+@media (max-width:1250px) and (min-width:1081px){
+  .editor-grid{grid-template-columns:minmax(330px,380px) minmax(0,1fr)}
+  .preview-card{position:sticky;top:0;order:0}
+}
+@media (max-width:1080px){
+  .editor-grid{grid-template-columns:1fr}
+  .preview-card{position:static;order:-1}
+}
+/* header: name of the sign on the left, small tools on the right */
+.editor-head{flex-wrap:wrap;align-items:center;gap:6px 10px;padding:12px 16px}
+.editor-head .editor-title{flex:1 1 160px;flex-direction:column;align-items:flex-start;gap:1px}
+.editor-head .editor-title h2{font-size:16px;line-height:1.2}
+.editor-head .editor-tools{flex:0 0 auto;align-items:center;gap:4px;flex-wrap:nowrap}
+.tool-icon{width:30px;padding:5px 0;font-size:15px;line-height:1}
+.tool-sep{width:1px;height:20px;background:var(--border);margin:0 3px}
+/* the two tabs */
+.editor-card>#editorFields{padding-top:12px}
+.ed-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--surface-alt);
+  border:1px solid var(--border);border-radius:10px;margin-bottom:4px;position:sticky;top:-18px;z-index:5;
+  box-shadow:0 -12px 0 8px var(--surface)}
+.ed-tab{background:none;border:0;border-radius:7px;padding:7px 10px 8px;cursor:pointer;text-align:left;
+  display:flex;flex-direction:column;gap:1px;color:var(--text-2);font:inherit;
+  transition:background-color var(--t-fast,.12s) ease,box-shadow var(--t-fast,.12s) ease}
+.ed-tab:hover:not(.active){background:rgba(255,255,255,.75)}
+.ed-tab.active{background:#fff;box-shadow:0 1px 3px rgba(17,18,20,.14)}
+.ed-tab:focus-visible{outline:2px solid var(--ace-red);outline-offset:1px}
+.ed-tab-name{font-size:14px;font-weight:900;color:var(--text);display:flex;align-items:center;gap:6px}
+.ed-tab.active .ed-tab-name{color:var(--ace-red)}
+.ed-tab-sub{font-size:11px;font-weight:500;color:var(--text-3)}
+.ed-tab-dot{display:none;width:7px;height:7px;border-radius:50%;background:var(--ace-red)}
+.ed-tab.changed .ed-tab-dot{display:inline-block}
+.ed-pane[hidden]{display:none}
+.ed-pane.pane-in{animation:fade-in var(--t-med,.2s) var(--ease-out,ease-out)}
+.ed-pane>.f-field:first-child>.f-label:first-child{margin-top:10px}
+/* Look tab: plain titled groups, no folds */
+.ed-group{padding:14px 0 16px;border-top:1px solid var(--border)}
+.ed-look>.ed-group:first-child{border-top:0;padding-top:8px}
+.ed-look>.ed-group:last-child{padding-bottom:2px}
+.ed-group-title{margin:0;font-size:14px;font-weight:900;color:var(--ink)}
+.ed-group-help{margin:3px 0 4px}
+.ed-group .ed-body{padding:0}
+.ed-group .ed-body>.f-label:first-child{margin-top:8px}
+.ed-group .ed-body>.f-field{margin-top:6px}
+.ed-group .extra-add{margin-top:10px}
+/* Parts of the sign */
+#partsWrap{display:flex;flex-direction:column;gap:2px;margin-top:8px}
+.part-row{display:flex;align-items:center;gap:10px;padding:5px 6px;border-radius:8px;min-height:40px}
+.part-row:hover{background:var(--surface-alt)}
+.part-show{flex:0 0 36px;display:flex;align-items:center;cursor:pointer}
+.part-name{flex:1;min-width:0;font-size:13px;font-weight:700;color:var(--text)}
+.part-row.off .part-name{color:var(--text-3);text-decoration:line-through;text-decoration-thickness:1.5px}
+.part-size{display:inline-flex;align-items:center;flex:none;border:1px solid var(--border);border-radius:999px;overflow:hidden;background:#fff}
+.part-btn{border:0;background:none;width:30px;height:28px;font:900 16px/1 Roboto,system-ui,sans-serif;color:var(--text-2);cursor:pointer}
+.part-btn:hover:not([disabled]){background:var(--surface-alt);color:var(--ace-red)}
+.part-pct{border:0;border-left:1px solid var(--border);border-right:1px solid var(--border);background:none;width:50px;height:28px;
+  font:600 12px/1 Roboto,system-ui,sans-serif;color:var(--text-3);cursor:pointer;font-variant-numeric:tabular-nums}
+.part-pct.tuned{color:var(--ace-red);font-weight:800}
+.part-size button[disabled]{opacity:.35;cursor:default}
+.part-move-btn{flex:none;min-width:64px;border:1px solid var(--border);background:#fff;border-radius:999px;padding:6px 10px;
+  font:700 12px/1 Roboto,system-ui,sans-serif;color:var(--text-2);cursor:pointer}
+.part-move-btn:hover:not([disabled]){border-color:var(--gray-11);color:var(--text)}
+.part-move-btn.moved{border-color:var(--ace-red);color:var(--ace-red)}
+.part-move-btn.open{background:var(--ink);border-color:var(--ink);color:#fff}
+.part-move-btn[disabled]{opacity:.35;cursor:default}
+.part-movepad{display:flex;align-items:center;gap:4px;padding:0 6px 8px 52px}
+.part-movepad .nudge-reset{margin-left:6px;padding:4px 9px}
+.parts-foot{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.parts-keep{margin-top:8px}
+input.switch{appearance:none;-webkit-appearance:none;width:34px;height:20px;margin:0;border-radius:999px;background:var(--gray-5);
+  position:relative;cursor:pointer;flex:none;transition:background-color .15s ease}
+input.switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s ease}
+input.switch:checked{background:var(--success)}
+input.switch:checked::after{transform:translateX(14px)}
+input.switch:focus-visible{outline:2px solid var(--ace-red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){input.switch,input.switch::after{transition:none}}
+/* preview card: one compact size row on top, the sign, Add to Queue */
+#sizeChips.size-picker{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px}
+#sizeChips .sz-toggles{gap:8px 12px;flex:none}
+#sizeChips .sz-tiles{display:flex;flex-wrap:wrap;gap:5px;max-width:none;flex:1 1 auto}
+#sizeChips .sz-tile{flex-direction:row;align-items:center;gap:6px;padding:4px 9px 4px 6px;border-radius:8px}
+#sizeChips .sz-art-box{height:24px;width:26px}
+#sizeChips .sz-art{width:auto;height:22px}
+#sizeChips .sz-name{font-size:12px;white-space:nowrap}
+#sizeChips .sz-only{padding:2px 0}
+.preview-stage{border-radius:0}
+.preview-actions{padding:0 16px 14px}
+.preview-actions .actions{margin-top:0;padding-top:12px}
+.preview-actions .msg:empty{display:none}
