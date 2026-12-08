@@ -614,10 +614,12 @@ func doLookup(query, store string) LookupResult {
 	} else if len(res.Stihl.Setups) > 0 {
 		ace = res.Stihl.Setups[0].Ace
 	}
-	if ace != "" {
-		res.ProductURL = baseSite + "/product/" + ace
-	} else {
+	// the sign's QR code opens the item's stihlusa.com page (Cody,
+	// 2026-12-08); acehardware.com only when stihlusa.com has no page
+	if res.Stihl.PageURL != "" {
 		res.ProductURL = res.Stihl.PageURL
+	} else if ace != "" {
+		res.ProductURL = baseSite + "/product/" + ace
 	}
 	if res.ImageURL == "" && ace != "" {
 		// no stihlusa.com photo (parts and accessories have no page there):
@@ -627,7 +629,7 @@ func doLookup(query, store string) LookupResult {
 		res.Diagnostics = append(res.Diagnostics, a.Diagnostics...)
 		if a.OK {
 			res.ImageURL = a.ImageURL
-			if a.ProductURL != "" {
+			if a.ProductURL != "" && res.Stihl.PageURL == "" {
 				res.ProductURL = a.ProductURL
 			}
 			if p := a.SalePrice; p == "" && a.Price != "" && a.Price != res.Price {
