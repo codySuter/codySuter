@@ -6,9 +6,9 @@
 set -e
 cd "$(dirname "$0")"
 
-VERSION="4.5.0"
+VERSION="4.7.0"
 # One-line summary shown in the in-app update banner for older versions.
-NOTES="Ace Sign Studio 4.5: sale and promo signs show the regular price crossed out in red next to the sale price, so the savings are obvious."
+NOTES="Ace Sign Studio 4.7: the search box is more forgiving. Typos, plurals, extra words and misspelled STIHL models still find the product, and it retries when acehardware.com is slow instead of saying nothing was found."
 # Updates are served from the stable GitHub Release (CI uploads the exe +
 # this manifest there on every green build) — the exe is not in git.
 DL_BASE="https://github.com/codysuter/codysuter/releases/download/ace-sign-studio-windows"

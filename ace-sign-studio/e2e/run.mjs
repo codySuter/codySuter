@@ -828,6 +828,13 @@ async function run() {
     await page.waitForSelector("#bulkModal.show", { timeout: 5000 }).catch(() => {});
     ok("a pasted list of SKUs opens Bulk add with them", await page.evaluate(() => document.querySelector("#bulkModal").classList.contains("show") && /2 SKUs/.test(document.querySelector("#bulkCount").textContent)));
     await page.click("#bulkModal .modal-close");
+    // extra words that match nothing: a looser search, and it says so
+    await page.fill("#homeSearchInput", "cordless drills");
+    await page.press("#homeSearchInput", "Enter");
+    await page.waitForSelector(".hs-card", { timeout: 20000 }).catch(() => {});
+    ok("a search that matches nothing tries fewer words", (await page.$$(".hs-card")).length >= 1);
+    ok("and tells staff which words it used", /results for .cordless drill./.test(await page.textContent("#homeSearchStatus")), await page.textContent("#homeSearchStatus"));
+    await shot("10-search-looser");
     // nothing found
     await page.fill("#homeSearchInput", "zzzz qqqq");
     await page.press("#homeSearchInput", "Enter");
