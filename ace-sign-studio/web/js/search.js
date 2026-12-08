@@ -105,6 +105,12 @@ function renderHomeResults(ans) {
   const n = ans.results.length;
   status.className = "hs-status ok";
   status.textContent = `${n} match${n === 1 ? "" : "es"} for “${ans.query}”. Click one to make its sign.`;
+  if (ans.note) {
+    // a looser search was used, or a site didn't answer
+    const note = el("div", "hs-note");
+    note.textContent = ans.note;
+    status.appendChild(note);
+  }
   ans.results.forEach((h, i) => {
     const card = el("button", "hs-card" + (h.source === "stihl" ? " stihl" : ""));
     card.type = "button";
