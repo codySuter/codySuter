@@ -301,7 +301,7 @@ type stihlWebAnswer struct {
 // stihlWebFor finds the stihlusa.com page for a lookup: the page that lists
 // the looked-up part number, else the first page for its model.
 func stihlWebFor(m *stihlMatch, diag *[]string) *stihlWebAnswer {
-	model := m.model
+	model := getStihl().base(m.model)
 	if model == "" && m.item != nil {
 		model = stihlModelKey(m.item.Desc)
 	}

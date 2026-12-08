@@ -6,9 +6,9 @@
 set -e
 cd "$(dirname "$0")"
 
-VERSION="4.3.0"
+VERSION="4.4.0"
 # One-line summary shown in the in-app update banner for older versions.
-NOTES="Ace Sign Studio 4.3: search for any product right from Home (SKU, UPC, STIHL part or model, or plain words) and the right sign opens filled in. STIHL signs now list each bar and chain with its SKU and part number."
+NOTES="Ace Sign Studio 4.4: each STIHL saw gets its own sign (MS 251 and MS 251 C-BE are separate), every price shows its Ace SKU with a barcode for the register, and STIHL signs drop the Ace logo."
 # Updates are served from the stable GitHub Release (CI uploads the exe +
 # this manifest there on every green build) — the exe is not in git.
 DL_BASE="https://github.com/codysuter/codysuter/releases/download/ace-sign-studio-windows"

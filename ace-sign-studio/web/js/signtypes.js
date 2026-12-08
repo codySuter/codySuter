@@ -212,7 +212,7 @@ const SIGN_TYPES = [
     sample: { name: "PROPANE REFILLS", price: "17.99", mode: "priced" },
   },
   {
-    id: "stihl_clearance", hideable: ["logo", "image", "sku"], group: "Specialty", label: "STIHL Clearance",
+    id: "stihl_clearance", noLogo: true, hideable: ["image", "sku"], group: "Specialty", label: "STIHL Clearance",
     note: "Loud clearance sign + shop-inspected policy",
     fields: [
       { key: "mode", kind: "seg", label: "Pricing", def: "now", options: [
@@ -233,7 +233,7 @@ const SIGN_TYPES = [
     // STIHL Product: everything a STIHL machine or part needs on one sign —
     // a price per setup (bar length, kit), the bar & chain it runs, and what
     // it fits / works with. A STIHL lookup fills it all (stihl.js).
-    id: "stihl_product", hideable: ["logo", "image", "barChain", "fits", "sku"], group: "Specialty", label: "STIHL Product",
+    id: "stihl_product", noLogo: true, hideable: ["image", "barChain", "fits", "sku"], group: "Specialty", label: "STIHL Product",
     note: "Price per bar length, bar & chain, what it fits",
     fields: [
       Object.assign({}, F.sku, { label: "SKU, STIHL part # or model", help: "Ace SKU, STIHL part number, UPC or a model like MS 271 — prices, bar & chain and what fits fill in from STIHL" }),
@@ -460,7 +460,7 @@ function scalablesForType(t) {
   // each product keeps its own layout on its own sign type
   if (t.id === "multi") return [{ key: "logo", label: SCALE_DEFS.logo }];
   const has = (k) => t.fields.some((f) => f.key === k);
-  const keys = ["logo"];
+  const keys = t.noLogo ? [] : ["logo"];
   if (has("image")) keys.push("image");
   if (has("name")) keys.push("name");
   keys.push("price"); // every type draws a price/promo block

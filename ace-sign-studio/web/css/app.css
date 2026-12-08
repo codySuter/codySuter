@@ -1315,7 +1315,7 @@ body.elem-dragging,body.elem-dragging *{cursor:ns-resize !important;user-select:
 
 /* ---------- STIHL sign: one row per price ---------- */
 .stihl-setups{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
-.stihl-setup{display:grid;grid-template-columns:auto minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) auto;gap:6px;align-items:center}
+.stihl-setup{display:grid;grid-template-columns:auto minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr) auto;gap:6px;align-items:center}
 .stihl-setup.off .f-input{opacity:.45}
 .stihl-setup input[type=checkbox]{width:18px;height:18px;accent-color:var(--ace-red)}
 

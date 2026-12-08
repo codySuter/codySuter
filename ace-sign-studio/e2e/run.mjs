@@ -733,7 +733,19 @@ async function run() {
       const t = document.querySelector("#signHolder svg").textContent;
       return t.includes("STIHL PROMO") && t.includes("$479.99") && t.includes("$529.99") && t.includes("BAR & CHAIN");
     }));
+    ok("each price row carries its Ace SKU", st.setups[0].ace === "7027315" && st.setups[1].ace === "7028967", JSON.stringify(st.setups));
+    ok("each price row has a barcode with its Ace SKU for the register", await page.evaluate(() => {
+      const s = document.querySelector("#signHolder svg");
+      const t = s.textContent;
+      // Code 128 bars are many thin rects; both SKUs print under their bars
+      return t.includes("SKU 7027315") && t.includes("SKU 7028967") && s.querySelectorAll("rect").length > 60;
+    }));
+    ok("the STIHL sign has no Ace logo", await page.evaluate(async () => !document.querySelector("#signHolder svg").outerHTML.includes((await getLogoURI()).slice(0, 200))));
     await shot("06b-stihl");
+    // different saws of one line get their own signs
+    const ms251 = await page.evaluate(async () => (await fetch("/api/lookup?q=MS%20251")).json());
+    const ms251c = await page.evaluate(async () => (await fetch("/api/lookup?q=MS%20251%20C-BE")).json());
+    ok("MS 251 and MS 251 C-BE are separate signs", ms251.stihl.setups.length === 1 && ms251.stihl.setups[0].ace === "7027135" && ms251c.stihl.setups.length === 1 && ms251c.stihl.setups[0].ace === "7027136" && /C-BE/.test(ms251c.name) && !/C-BE/.test(ms251.name), JSON.stringify([ms251.name, ms251c.name]));
     // text size buttons beside the field labels
     await page.click('#editorFields .f-field[data-key="name"] .size-nudge-btn.big');
     ok("A+ beside a field makes that text bigger", await page.evaluate(() => Math.abs((App.spec.scale || {}).name - 1.1) < 0.001));

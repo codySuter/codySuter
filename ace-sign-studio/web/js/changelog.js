@@ -9,6 +9,16 @@
 
 const CHANGELOG = [
   {
+    version: "4.4.0",
+    date: "December 2026",
+    notes: [
+      "Each STIHL saw now gets its own sign: for example MS 251 and MS 251 C-BE are separate saws, so they're no longer listed together.",
+      "Every price on a STIHL sign shows that setup's Ace SKU with a barcode the register can scan. You can type or change the SKU next to each price.",
+      "When a new STIHL part number isn't on Ace's SKU list yet, the sign uses the Ace SKU for the same saw and bar length.",
+      "STIHL signs no longer show the Ace logo.",
+    ],
+  },
+  {
     version: "4.3.0",
     date: "December 2026",
     notes: [

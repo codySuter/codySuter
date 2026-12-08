@@ -119,3 +119,41 @@ func TestParseStihlPage(t *testing.T) {
 		t.Error("stihlusa.com image allowlist")
 	}
 }
+
+// Different saws in one manual line get their own models and signs
+// (MS 251 vs MS 251 C-BE), each setup with its own Ace SKU.
+func TestStihlVariantsAreSeparateSaws(t *testing.T) {
+	c := getStihl()
+	if _, ok := c.models["MS 251 C-BE"]; !ok {
+		t.Fatal("MS 251 C-BE should be its own model")
+	}
+	for _, cf := range c.models["MS 251"].Configs {
+		if it, ok := c.items[stihlNorm(cf.PN)]; ok && stihlVariant(it.Desc) != "" {
+			t.Fatalf("MS 251 sign lists another saw: %s", it.Desc)
+		}
+	}
+	cases := map[string]string{
+		"MS 251": "MS 251", "MS 251 C-BE": "MS 251 C-BE", "ms251cbe": "MS 251 C-BE",
+		"1143 200 0699 US": "MS 251 C-BE", "MSA 220 TC-O": "MSA 220 TC-O",
+	}
+	for q, want := range cases {
+		m := c.match(q)
+		if m == nil || m.model != want {
+			t.Errorf("%q -> %+v, want %s", q, m, want)
+		}
+	}
+	for v, want := range map[string]string{
+		"MS 251 C-BE Z Chainsaw,45cm/18 in.": "C-BE", "MS 194 T-Z Chainsaw": "T", "MS 251-Z Chainsaw": "",
+		"MS 462 C-M RZ 3/8 in.": "C-M R", "FSA 80.0 R SET Cordless trimmer": "R", "STIHL MS 271 18 in. Gas Chainsaw": "",
+	} {
+		if got := stihlVariant(v); got != want {
+			t.Errorf("stihlVariant(%q) = %q, want %q", v, got, want)
+		}
+	}
+	inf := c.info(c.match("MS 271"))
+	for _, s := range inf.Setups {
+		if s.Ace == "" {
+			t.Errorf("MS 271 %s has no Ace SKU", s.Label)
+		}
+	}
+}
