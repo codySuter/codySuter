@@ -78,11 +78,11 @@ await page.waitForSelector("#editorFields");
 await sleep(600);
 await shot("03-editor-instant-savings");
 
-// fine-tune section open
-await page.evaluate(() => { const d = document.querySelector("#fineTune"); if (d) d.open = true; });
+// Look tab (layout, parts, extras, barcode & QR)
+await page.click("#edTab-look");
 await sleep(400);
-await shot("04-editor-finetune-open");
-await page.evaluate(() => { const d = document.querySelector("#fineTune"); if (d) d.open = false; });
+await shot("04-editor-look-tab");
+await page.click("#edTab-details");
 
 // queue rail state
 await page.click('.nav-item[data-type="regular"]');

@@ -61,7 +61,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   document.addEventListener("click", (e) => {
     const sum = e.target.closest && e.target.closest("summary");
     const box = sum && sum.parentElement;
-    if (!box || box.open || !box.matches(".ed-section, .sheet-box, .fine-tune, .mp-extras, .mp-paste")) return;
+    if (!box || box.open || !box.matches(".sheet-box, .mp-extras, .mp-paste")) return;
     box.classList.add("opening");
     setTimeout(() => box.classList.remove("opening"), 260);
   }, true);
@@ -550,6 +550,9 @@ function showEditor(typeId, opts) {
     App._galleryScroll = $("#work").scrollTop;
     App._msgMemo = {}; // a fresh sign's first notes still ease in
   }
+  // a sign opened from the menu, search or queue starts on its fields;
+  // a switch from inside the form (Sale auto-switch, arrow direction) stays put
+  if (!o.keepPlace) App._edTab = "details";
   App.view = "editor";
   App.typeId = typeId;
   App.userPickedType = true;
@@ -600,12 +603,13 @@ function showEditor(typeId, opts) {
     <div class="work-inner work-editor${stay}">
       <div class="edit-banner" id="editBanner" style="display:none">✏️ Editing a queued sign — <b>&nbsp;Update Sign&nbsp;</b> saves your changes to it.<span class="link" id="cancelEditBtn">Cancel</span></div>
       <div class="editor-grid">
-        <div class="card">
+        <div class="card editor-card">
           <div class="card-head editor-head">
             <div class="editor-title"><h2>${esc(menuLabel(t))}</h2><span class="hint">${esc(menuNote(t) || "")}</span></div>
             <div class="editor-tools">
-              <button class="btn btn-ghost btn-sm tool-btn" id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
-              <button class="btn btn-ghost btn-sm tool-btn" id="redoBtn" title="Redo (Ctrl+Y)" disabled>↷ Redo</button>
+              <button class="btn btn-ghost btn-sm tool-btn tool-icon" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+              <button class="btn btn-ghost btn-sm tool-btn tool-icon" id="redoBtn" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>↷</button>
+              <span class="tool-sep" aria-hidden="true"></span>
               <button class="btn btn-ghost btn-sm tool-btn" id="favBtn" title="Save this sign's look, or use a saved one">★ Favorites</button>
               <button class="btn btn-ghost btn-sm tool-btn" id="startOverBtn" title="Clear this sign and start a new one">New sign</button>
             </div>
@@ -613,14 +617,11 @@ function showEditor(typeId, opts) {
           <div class="card-body" id="editorFields"></div>
         </div>
         <div class="card preview-card">
-          <div class="card-head">
-            <h2>Preview</h2>
-          </div>
           <div id="sizeChips"></div>
           <div class="preview-stage"><div class="sign-holder" id="signHolder"></div></div>
           <div class="preview-meta" id="previewMeta"></div>
-          <div class="card-body" style="padding-top:0">
-            <div class="actions" style="margin-top:0">
+          <div class="preview-actions">
+            <div class="actions">
               <button class="btn btn-primary" id="addQueueBtn" title="Ctrl+Enter">＋ Add to Queue</button>
               <button class="btn btn-ghost" id="editorMoreBtn" title="Print or save just this sign">⋯</button>
             </div>
@@ -750,6 +751,7 @@ function showEditor(typeId, opts) {
 function markProblems(t) {
   const err = validateSpec(t, App.spec);
   App._showErrors = !!err;
+  if (err && App._edTab === "look") setEditorTab("details"); // the marks are on the Details tab
   paintAllFieldMessages();
   if (!err) return "";
   // draw the eye to the first unfinished field (brought into view if it
@@ -820,7 +822,7 @@ function editorUndo(delta) {
 function flashUndone(prev) {
   const host = $("#editorFields");
   if (!host || !previewMotionOK() || App.typeId === "multi") return;
-  const SECTION = { scale: "#scaleWrap", hide: "#toggleWrap", arrange: "#secLayout > summary", style: "#secLayout > summary", nudge: "#secLayout > summary", extras: "#secExtras > summary", image: ".img-drop" };
+  const SECTION = { scale: "#secParts", hide: "#secParts", nudge: "#secParts", arrange: "#secLayout", style: "#secLayout", extras: "#secExtras", barcode: "#secCodes", qr: "#secCodes", image: ".img-drop" };
   const hits = [];
   for (const k of new Set([...Object.keys(prev), ...Object.keys(App.spec)])) {
     if (k.startsWith("_") || JSON.stringify(prev[k]) === JSON.stringify(App.spec[k])) continue;
@@ -1095,24 +1097,43 @@ function restoreEditorFocus(f) {
 }
 
 function buildEditorFields(t) {
-  _sizeNudgeShown = {};
-  const host = $("#editorFields");
+  const root = $("#editorFields");
   const baseline = App._fieldBaseline;
-  host.innerHTML = "";
-  // Progressive disclosure: the daily flow is SKU → price fills in → Add to
-  // Queue. Power controls (unit, barcode/QR, show-on-sign toggles, element
-  // sliders) live in one collapsed section that remembers whether the user
-  // works with it open.
-  const fine = el("details", "fine-tune");
-  fine.id = "fineTune";
-  try { fine.open = localStorage.getItem("acesignstudio.finetune") === "open"; } catch (e) {}
-  fine.addEventListener("toggle", () => {
-    try { localStorage.setItem("acesignstudio.finetune", fine.open ? "open" : ""); } catch (e) {}
-  });
-  fine.appendChild(el("summary", null, "Sizes, hide parts, barcode & QR"));
-  const fineBody = el("div", "fine-body");
-  fine.appendChild(fineBody);
-  const FINE_KEYS = { unit: 1, barcode: 1, qr: 1 };
+  root.innerHTML = "";
+  // Two tabs. Details holds only what goes ON the sign (SKU, name, prices,
+  // photo, dates) — the daily flow is SKU → price fills in → Add to Queue.
+  // Look holds everything about how it looks: layout & color, one list of
+  // the sign's parts (show, size, move), extras, barcode & QR.
+  const tab = App._edTab === "look" ? "look" : "details";
+  const bar = el("div", "ed-tabs");
+  bar.setAttribute("role", "tablist");
+  for (const [id, label, sub] of [["details", "Details", "What the sign says"], ["look", "Look", "Layout, sizes & extras"]]) {
+    const b = el("button", "ed-tab" + (tab === id ? " active" : ""));
+    b.type = "button";
+    b.id = "edTab-" + id;
+    b.dataset.tab = id;
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", String(tab === id));
+    b.setAttribute("aria-controls", id === "look" ? "paneLook" : "paneDetails");
+    b.innerHTML = `<span class="ed-tab-name">${label}<i class="ed-tab-dot" aria-hidden="true"></i></span><span class="ed-tab-sub">${sub}</span>`;
+    b.onclick = () => setEditorTab(id);
+    bar.appendChild(b);
+  }
+  root.appendChild(bar);
+  const host = el("div", "ed-pane");
+  host.id = "paneDetails";
+  host.setAttribute("role", "tabpanel");
+  host.hidden = tab !== "details";
+  const look = el("div", "ed-pane ed-look");
+  look.id = "paneLook";
+  look.setAttribute("role", "tabpanel");
+  look.hidden = tab !== "look";
+  root.appendChild(host);
+  root.appendChild(look);
+  // barcode / QR are about how the sign looks, not what it says
+  const codes = lookGroup("secCodes", "Barcode & QR code", null);
+  const fineBody = codes.body;
+  const FINE_KEYS = { barcode: 1, qr: 1 };
   // One wrapper per field: its label, input(s), help and the live
   // message line (problem / check / info) painted by paintFieldMessages.
   const fieldBox = (f, dest) => {
@@ -1155,14 +1176,6 @@ function buildEditorFields(t) {
     if (f.kind === "products") { buildProductsEditor(t, host); continue; }
     if (f.kind === "setups") {
       buildStihlSetupsEditor(host, () => { edited("setups"); paintAllFieldMessages(); });
-      const nudge = sizeNudgeFor(t, "setups");
-      const lab = nudge && host.lastChild.querySelector(".f-label");
-      if (lab) {
-        const row = el("div", "f-label-row");
-        lab.before(row);
-        row.appendChild(lab);
-        row.appendChild(nudge);
-      }
       continue;
     }
     const dest = FINE_KEYS[f.key] ? fineBody : host;
@@ -1189,8 +1202,7 @@ function buildEditorFields(t) {
     }
     if (f.kind === "sku") {
       const box = fieldBox(f, host);
-      const nudge = sizeNudgeFor(t, f.key);
-      box.appendChild(nudge ? labelRow(labelEl(f.label), nudge) : labelEl(f.label));
+      box.appendChild(labelEl(f.label));
       const inp = inputEl("text", App.spec.sku || "", "e.g. 7135975 — or paste a product URL");
       inp.dataset.field = "sku";
       const status = el("div", "lookup-status");
@@ -1321,8 +1333,7 @@ function buildEditorFields(t) {
       continue;
     }
     const box = fieldBox(f, dest);
-    const nudge = sizeNudgeFor(t, f.key);
-    box.appendChild(nudge ? labelRow(labelEl(f.label), nudge) : labelEl(f.label));
+    box.appendChild(labelEl(f.label));
     let wrap = null, inp;
     if (f.kind === "money") {
       wrap = el("div", "prefix-wrap");
@@ -1354,155 +1365,257 @@ function buildEditorFields(t) {
     if (f.multiline && !f.help) box.appendChild(el("div", "f-help", "Press Enter to start a new line on the sign."));
     help(box, f);
   }
-  buildToggleChips(t, fineBody);
-  buildScaleSliders(t, fineBody);
-  buildLayoutSection(t, host);
-  buildExtrasSection(t, host);
-  // Only offer the section when it has something in it (e.g. Text Only has
-  // no toggles, sliders, or extras).
-  if (fineBody.childNodes.length) host.appendChild(fine);
-  markNewFields(host, baseline);
+  buildLayoutSection(t, look);
+  buildPartsSection(t, look);
+  buildExtrasSection(t, look);
+  if (fineBody.childNodes.length) look.appendChild(codes.d);
+  markNewFields(root, baseline);
+  updateLookDot();
   paintAllFieldMessages();
 }
 
-function buildToggleChips(t, host) {
-  const toggles = togglesForType(t);
-  if (!toggles.length) return;
-  let wrap = $("#toggleWrap", host);
-  if (!wrap) {
-    wrap = el("div");
-    wrap.id = "toggleWrap";
-    host.appendChild(wrap);
+/* Switch the editor between its Details and Look tabs. */
+function setEditorTab(tab) {
+  App._edTab = tab === "look" ? "look" : "details";
+  const look = App._edTab === "look";
+  const pd = $("#paneDetails"), pl = $("#paneLook");
+  if (!pd || !pl) return;
+  pd.hidden = look;
+  pl.hidden = !look;
+  for (const b of $$("#editorFields .ed-tab")) {
+    const on = b.dataset.tab === App._edTab;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", String(on));
   }
-  wrap.innerHTML = "";
-  wrap.appendChild(labelEl("Show on sign"));
-  wrap.appendChild(el("div", "f-help", "Click a part to hide it; click again to bring it back."));
-  const row = el("div", "size-chips");
-  if (!App.spec.hide) App.spec.hide = {};
-  for (const tg of toggles) {
-    const on = !App.spec.hide[tg.key];
-    const c = el("button", "size-chip" + (on ? " active" : ""), (on ? "✓ " : "✕ ") + tg.label);
-    c.onclick = () => {
-      App.spec.hide[tg.key] = !App.spec.hide[tg.key];
-      buildToggleChips(t, host);
-      buildScaleSliders(t, host); // hidden elements gray out their slider
-      schedulePreview();
-    };
-    row.appendChild(c);
-  }
-  wrap.appendChild(row);
+  const pane = look ? pl : pd;
+  if (previewMotionOK()) { pane.classList.remove("pane-in"); void pane.offsetWidth; pane.classList.add("pane-in"); }
 }
 
-/* Element size sliders — writes spec.scale.{key} (0.5–1.6, 1 = automatic).
-   The renderers re-balance the layout around whatever is boosted, so
-   growing the photo shrinks the name/price to fit instead of colliding. */
-function buildScaleSliders(t, host) {
-  const defs = scalablesForType(t);
-  if (!defs.length) return;
-  let wrap = $("#scaleWrap", host);
-  if (!wrap) {
-    wrap = el("div");
-    wrap.id = "scaleWrap";
-    host.appendChild(wrap);
+/* A red dot on the Look tab when this sign's look was changed from the
+   standard one, so nobody wonders why a sign looks different. */
+function lookChanged(spec) {
+  if (!spec) return false;
+  const sc = spec.scale || {};
+  const hide = spec.hide || {};
+  return !!(spec.arrange || (spec.style && Object.keys(spec.style).length) || hasNudges(spec) ||
+    Object.keys(sc).some((k) => sc[k] && sc[k] !== 1) || Object.keys(hide).some((k) => hide[k]) ||
+    (Array.isArray(spec.extras) && spec.extras.length) || spec.barcode || spec.qr);
+}
+function updateLookDot() {
+  const b = $("#edTab-look");
+  if (b) {
+    const on = lookChanged(App.spec);
+    b.classList.toggle("changed", on);
+    b.title = on ? "This sign's look has been changed from the standard one" : "";
   }
+}
+
+/* A titled group on the Look tab (always open — the tab itself is the
+   "more options" fold). */
+function lookGroup(id, title, help) {
+  const d = el("section", "ed-group");
+  d.id = id;
+  d.appendChild(el("h3", "ed-group-title", title));
+  if (help) d.appendChild(el("div", "f-help ed-group-help", help));
+  const body = el("div", "ed-body");
+  d.appendChild(body);
+  return { d, body };
+}
+
+/* ---------- Parts of the sign ----------
+   One row per part: show/hide, smaller/bigger, and a Move pad that folds
+   out. Replaces three separate lists (show-on-sign chips, size sliders,
+   move-a-part arrows) that all named the same parts.
+   Sizes write spec.scale.{key} (1 = automatic); the renderers re-balance
+   the layout around whatever is boosted. Hide writes spec.hide.{key};
+   moves write spec.nudge.{key}. */
+const SIZE_STEP = 0.1;
+const _partMoveOpen = new Set();
+function buildPartsSection(t, host) {
+  const scal = scalablesForType(t);
+  const hides = togglesForType(t);
+  if (!scal.length && !hides.length) return;
+  const { d, body } = lookGroup("secParts", "Parts of the sign",
+    "Hide a part, make it bigger or smaller, or move it a little. The rest of the sign re-fits around it. You can also drag a part on the preview.");
+  body.id = "partsWrap";
+  host.appendChild(d);
+  renderParts(t);
+}
+
+function partRows(t) {
+  const hideable = new Set((t.hideable || []));
+  const rows = scalablesForType(t).map((p) => ({ label: p.label, scaleKey: p.key, hideKey: hideable.has(p.key) ? p.key : null }));
+  const used = new Set(rows.map((r) => r.hideKey).filter(Boolean));
+  for (const h of togglesForType(t)) if (!used.has(h.key)) rows.push({ label: h.label, scaleKey: null, hideKey: h.key });
+  // top-to-bottom, the way the parts sit on a sign
+  const ORDER = ["logo", "image", "name", "detail", "price", "regPrice", "info", "barChain", "fits", "footer", "sku"];
+  const rank = (r) => { const i = ORDER.indexOf(r.scaleKey || r.hideKey); return i < 0 ? 50 : i; };
+  return rows.map((r, i) => [r, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
+}
+
+function renderParts(t) {
+  const wrap = $("#partsWrap");
+  if (!wrap) return;
   wrap.innerHTML = "";
-  const sc = App.spec.scale || (App.spec.scale = {});
-  const head = el("div", "scale-head");
-  head.appendChild(labelEl("Element sizes"));
-  const presets = el("button", "btn btn-ghost btn-sm", "Presets ▾");
-  presets.title = "Save this layout, or apply a saved one";
-  presets.onclick = (e) => { e.stopPropagation(); showPresetMenu(presets, t, host); };
-  head.appendChild(presets);
-  const reset = el("button", "btn btn-ghost btn-sm", "Reset");
-  reset.id = "scaleResetBtn"; // distinct from the Presets button for lookups
-  reset.title = "Back to the automatic layout";
-  const updateReset = () => {
-    reset.disabled = !defs.some((d) => sc[d.key] && sc[d.key] !== 1);
-  };
-  reset.onclick = () => {
-    App.spec.scale = {};
-    buildScaleSliders(t, host);
-    syncSizeNudges();
-    schedulePreview();
-  };
-  head.appendChild(reset);
-  wrap.appendChild(head);
-  wrap.appendChild(el("div", "f-help", "Make a part bigger or smaller; the rest of the sign re-fits around it. You can also drag a part up or down on the preview."));
-  for (const d of defs) {
-    const row = el("div", "scale-row");
-    const hidden = !!(App.spec.hide && App.spec.hide[d.key]);
-    if (hidden) row.classList.add("off");
-    row.appendChild(el("span", "scale-name", d.label));
-    const slider = el("input", "scale-slider");
-    slider.type = "range";
-    slider.min = String(Math.round(SCALE_MIN * 100));
-    slider.max = String(Math.round(SCALE_MAX * 100));
-    slider.step = "5";
-    slider.value = String(Math.round((sc[d.key] || 1) * 100));
-    slider.dataset.scaleKey = d.key; // lets preview drags sync this row
-    slider.disabled = hidden;
-    slider.title = "Double-click to reset to 100%";
-    const val = el("span", "scale-val", hidden ? "hidden" : slider.value + "%");
-    val.classList.toggle("tuned", !hidden && slider.value !== "100"); // a changed size reads red
-    slider.addEventListener("input", () => {
-      sc[d.key] = parseInt(slider.value, 10) / 100;
-      // remember which product these sizes were tuned for, so a new
-      // SKU's lookup knows whether to keep or reset them
-      App.spec._scaleSku = String(App.spec.sku || "");
-      val.textContent = slider.value + "%";
-      val.classList.toggle("tuned", slider.value !== "100");
-      updateReset();
-      syncSizeNudges();
-      schedulePreview();
-    });
-    slider.addEventListener("dblclick", () => {
-      slider.value = "100";
-      slider.dispatchEvent(new Event("input"));
-    });
-    const step = (dir) => {
-      slider.value = String(Math.max(+slider.min, Math.min(+slider.max, +slider.value + dir * 5)));
-      slider.dispatchEvent(new Event("input"));
-    };
-    const minus = el("button", "nudge-btn scale-step", "−");
-    minus.type = "button";
-    minus.title = `Make ${d.label.toLowerCase()} smaller`;
-    minus.disabled = hidden;
-    minus.onclick = () => step(-1);
-    const plus = el("button", "nudge-btn scale-step", "+");
-    plus.type = "button";
-    plus.title = `Make ${d.label.toLowerCase()} bigger`;
-    plus.disabled = hidden;
-    plus.onclick = () => step(1);
-    row.appendChild(minus);
-    row.appendChild(slider);
-    row.appendChild(plus);
-    row.appendChild(val);
+  const spec = App.spec;
+  const sc = spec.scale || (spec.scale = {});
+  if (!spec.hide) spec.hide = {};
+  const canMove = t.id !== "multi";
+  const changed = () => { updateLookDot(); schedulePreview(); };
+  for (const r of partRows(t)) {
+    const hidden = !!(r.hideKey && spec.hide[r.hideKey]);
+    const row = el("div", "part-row" + (hidden ? " off" : ""));
+    row.dataset.part = r.scaleKey || r.hideKey;
+    // show / hide switch
+    if (r.hideKey) {
+      const sw = el("label", "part-show");
+      sw.title = hidden ? `Show the ${r.label.toLowerCase()} on the sign` : `Hide the ${r.label.toLowerCase()}`;
+      const cb = el("input");
+      cb.type = "checkbox";
+      cb.className = "switch";
+      cb.checked = !hidden;
+      cb.dataset.hideKey = r.hideKey;
+      cb.setAttribute("aria-label", "Show " + r.label);
+      cb.onchange = () => { spec.hide[r.hideKey] = !cb.checked; renderParts(t); changed(); };
+      sw.appendChild(cb);
+      row.appendChild(sw);
+    } else {
+      row.appendChild(el("span", "part-show part-show-fixed"));
+    }
+    row.appendChild(el("span", "part-name", r.label));
+    if (r.scaleKey) {
+      const key = r.scaleKey;
+      const step = el("div", "part-size");
+      const set = (v) => {
+        sc[key] = Math.round(Math.min(SCALE_MAX, Math.max(SCALE_MIN, v)) * 100) / 100;
+        spec._scaleSku = String(spec.sku || "");
+        syncScaleSliders();
+        changed();
+      };
+      const minus = el("button", "part-btn part-minus", "−");
+      minus.type = "button";
+      minus.title = `Make the ${r.label.toLowerCase()} smaller`;
+      minus.disabled = hidden;
+      minus.onclick = () => set((sc[key] || 1) - SIZE_STEP);
+      const val = el("button", "part-pct scale-val");
+      val.type = "button";
+      val.dataset.scaleKey = key;
+      val.disabled = hidden;
+      val.onclick = () => set(1);
+      const plus = el("button", "part-btn part-plus", "+");
+      plus.type = "button";
+      plus.title = `Make the ${r.label.toLowerCase()} bigger`;
+      plus.disabled = hidden;
+      plus.onclick = () => set((sc[key] || 1) + SIZE_STEP);
+      step.appendChild(minus); step.appendChild(val); step.appendChild(plus);
+      row.appendChild(step);
+      if (canMove) {
+        const n = (spec.nudge || {})[key];
+        const moved = !!(n && (n.x || n.y));
+        const mv = el("button", "part-move-btn" + (_partMoveOpen.has(key) ? " open" : "") + (moved ? " moved" : ""), moved ? "Moved" : "Move");
+        mv.type = "button";
+        mv.disabled = hidden;
+        mv.title = `Nudge the ${r.label.toLowerCase()} left, right, up or down`;
+        mv.setAttribute("aria-expanded", String(_partMoveOpen.has(key)));
+        mv.onclick = () => { if (_partMoveOpen.has(key)) _partMoveOpen.delete(key); else _partMoveOpen.add(key); renderParts(t); };
+        row.appendChild(mv);
+      }
+    }
     wrap.appendChild(row);
+    if (r.scaleKey && canMove && _partMoveOpen.has(r.scaleKey) && !hidden) wrap.appendChild(movePad(t, r));
   }
-  updateReset();
-  // the keep-on-new-SKU choice only means something on a sign with a SKU
-  if (!t.fields.some((f) => f.kind === "sku")) return;
-  const keep = el("label", "f-check");
+  paintPartSizes();
+  // footer: presets, reset, keep-on-new-SKU
+  const foot = el("div", "parts-foot");
+  if (scalablesForType(t).length) {
+    const presets = el("button", "btn btn-ghost btn-sm", "Saved layouts ▾");
+    presets.title = "Save these part sizes, or use a saved set";
+    presets.onclick = (e) => { e.stopPropagation(); showPresetMenu(presets, t); };
+    foot.appendChild(presets);
+  }
+  const reset = el("button", "btn btn-ghost btn-sm", "Reset all parts");
+  reset.id = "scaleResetBtn";
+  reset.title = "Show every part at its automatic size and place";
+  const anyHidden = Object.keys(spec.hide).some((k) => spec.hide[k]);
+  reset.disabled = !(anyHidden || hasNudges(spec) || Object.keys(sc).some((k) => sc[k] && sc[k] !== 1));
+  reset.onclick = () => { spec.scale = {}; spec.hide = {}; delete spec.nudge; _partMoveOpen.clear(); renderParts(t); changed(); };
+  foot.appendChild(reset);
+  wrap.appendChild(foot);
+  if (!t.fields.some((f) => f.kind === "sku") || !scalablesForType(t).length) return;
+  const keep = el("label", "f-check parts-keep");
   const cb = el("input");
   cb.type = "checkbox";
   cb.checked = !!Settings.get().keepScaleOnLookup;
   cb.onchange = () => Settings.set({ keepScaleOnLookup: cb.checked });
   keep.appendChild(cb);
-  keep.appendChild(document.createTextNode("Keep these sizes when a new SKU is looked up"));
-  keep.title = "Off: a new product goes back to the automatic layout. On: your slider settings carry over.";
+  keep.appendChild(document.createTextNode("Keep these sizes when I look up a new SKU"));
+  keep.title = "Off: a new product goes back to the automatic layout. On: your sizes carry over.";
   wrap.appendChild(keep);
+}
+
+/* The fold-out arrows under a part's row. */
+function movePad(t, r) {
+  const spec = App.spec;
+  const key = r.scaleKey;
+  const pad = el("div", "part-movepad");
+  const cur = (spec.nudge || {})[key] || { x: 0, y: 0 };
+  const push = (dx, dy) => {
+    const nn = Object.assign({}, spec.nudge);
+    const c = Object.assign({ x: 0, y: 0 }, nn[key]);
+    c.x = Math.max(-NUDGE_MAX, Math.min(NUDGE_MAX, Math.round((c.x + dx) * 100) / 100));
+    c.y = Math.max(-NUDGE_MAX, Math.min(NUDGE_MAX, Math.round((c.y + dy) * 100) / 100));
+    if (!c.x && !c.y) delete nn[key]; else nn[key] = c;
+    if (Object.keys(nn).length) spec.nudge = nn; else delete spec.nudge;
+    renderParts(t);
+    updateLookDot();
+    schedulePreview();
+    const again = $(`#partsWrap .part-movepad [data-dir="${dx < 0 ? "left" : dx > 0 ? "right" : dy < 0 ? "up" : "down"}"]`);
+    if (again) again.focus({ preventScroll: true });
+  };
+  for (const [lbl, dx, dy, dir] of [["←", -NUDGE_STEP, 0, "left"], ["↑", 0, -NUDGE_STEP, "up"], ["↓", 0, NUDGE_STEP, "down"], ["→", NUDGE_STEP, 0, "right"]]) {
+    const b = el("button", "nudge-btn", lbl);
+    b.type = "button";
+    b.dataset.dir = dir;
+    b.title = `Move the ${r.label.toLowerCase()} ${dir}`;
+    b.onclick = () => push(dx, dy);
+    pad.appendChild(b);
+  }
+  const moved = cur.x || cur.y;
+  const rs = el("button", "btn btn-ghost btn-sm nudge-reset", "↺ Put it back");
+  rs.type = "button";
+  rs.disabled = !moved;
+  rs.onclick = () => push(-cur.x, -cur.y);
+  pad.appendChild(rs);
+  return pad;
+}
+
+/* Paint each part's size (100% = automatic; a changed size reads red). */
+function paintPartSizes() {
+  const sc = App.spec.scale || {};
+  for (const v of $$("#partsWrap .part-pct")) {
+    const pct = Math.round((sc[v.dataset.scaleKey] || 1) * 100);
+    v.textContent = pct + "%";
+    v.classList.toggle("tuned", pct !== 100);
+    v.title = pct === 100 ? "Automatic size" : "Click to go back to the automatic size";
+  }
+  const reset = $("#scaleResetBtn");
+  if (reset) {
+    const spec = App.spec;
+    const anyHidden = Object.keys(spec.hide || {}).some((k) => spec.hide[k]);
+    reset.disabled = !(anyHidden || hasNudges(spec) || Object.keys(sc).some((k) => sc[k] && sc[k] !== 1));
+  }
 }
 
 /* Layout presets: named Element-sizes arrangements ("big photo layout"),
    saved in Settings and applicable to any sign. The menu lists saved
    presets (click to apply, ✕ to delete) with a save row at the bottom. */
-function showPresetMenu(anchor, t, host) {
+function showPresetMenu(anchor, t) {
   closeBatchPickMenu(); // shares the pick-menu chrome and singleton
   const menu = el("div", "pick-menu");
   menu.onclick = (e) => e.stopPropagation();
-  menu.appendChild(el("div", "pick-head", "Layout presets"));
+  menu.appendChild(el("div", "pick-head", "Saved layouts"));
   const names = Object.keys(Settings.get().sizePresets || {}).sort();
-  if (!names.length) menu.appendChild(el("div", "pick-empty", "No presets yet — set the sliders, then save the layout below."));
+  if (!names.length) menu.appendChild(el("div", "pick-empty", "Nothing saved yet. Set the part sizes, then save them below."));
   for (const n of names) {
     const row = el("div", "pick-row");
     const b = el("button", "pick-item", n);
@@ -1510,7 +1623,8 @@ function showPresetMenu(anchor, t, host) {
       App.spec.scale = Object.assign({}, Settings.get().sizePresets[n]);
       App.spec._scaleSku = String(App.spec.sku || "");
       closeBatchPickMenu();
-      buildScaleSliders(t, host);
+      renderParts(t);
+      updateLookDot();
       schedulePreview();
       showToast(`Applied layout “${n}”.`, { kind: "ok" });
     };
@@ -1520,7 +1634,7 @@ function showPresetMenu(anchor, t, host) {
       const presets = Object.assign({}, Settings.get().sizePresets);
       delete presets[n];
       Settings.set({ sizePresets: presets });
-      showPresetMenu(anchor, t, host);
+      showPresetMenu(anchor, t);
     };
     row.appendChild(b);
     row.appendChild(del);
@@ -1537,7 +1651,7 @@ function showPresetMenu(anchor, t, host) {
     presets[n] = Object.assign({}, App.spec.scale || {});
     Settings.set({ sizePresets: presets });
     closeBatchPickMenu();
-    showToast(`Layout “${n}” saved — apply it to any sign from Presets.`, { kind: "ok" });
+    showToast(`Layout “${n}” saved. Use it on any sign from Saved layouts.`, { kind: "ok" });
   };
   inp.addEventListener("keydown", (e) => { if (e.key === "Enter") save.onclick(); });
   saveRow.appendChild(inp);
@@ -1562,80 +1676,11 @@ function maybeResetScaleForNewSku(newSku, t, host) {
   if (App.spec._scaleSku != null && String(newSku) === App.spec._scaleSku) return;
   App.spec.scale = {};
   delete App.spec._scaleSku;
-  buildScaleSliders(t, host);
+  renderParts(t);
 }
 
 function labelEl(text) { return el("label", "f-label", text); }
 
-/* ---------- text size buttons ----------
-   A− / A+ right beside a field's label: the easy way to make that part of
-   the sign smaller or bigger. They drive the same spec.scale factors as
-   the Element sizes sliders (kept in sync), so the layout re-fits the
-   same way. One pair per part, on the first field that feeds it. */
-const FIELD_SIZE_KEYS = {
-  name: "name", category: "name", message: "name",
-  price: "price", regPrice: "price", savings: "price", percent: "price", qty: "price", setups: "price",
-  detail: "footer", sku: "footer", barChain: "info", fits: "info",
-};
-let _sizeNudgeShown = {};
-function sizeKeyForField(t, fieldKey) {
-  let k = FIELD_SIZE_KEYS[fieldKey];
-  if (fieldKey === "detail" && t.id === "stihl_product") k = "detail";
-  if (!k) return null;
-  return scalablesForType(t).some((d) => d.key === k) ? k : null;
-}
-function sizeNudgeFor(t, fieldKey) {
-  const key = sizeKeyForField(t, fieldKey);
-  if (!key || _sizeNudgeShown[key]) return null;
-  _sizeNudgeShown[key] = true;
-  const label = (scalablesForType(t).find((d) => d.key === key) || {}).label || "this part";
-  const wrap = el("span", "size-nudge");
-  wrap.dataset.scaleKey = key;
-  const pct = el("button", "size-nudge-val");
-  pct.type = "button";
-  const paint = () => {
-    const v = Math.round(((App.spec.scale || {})[key] || 1) * 100);
-    pct.textContent = v + "%";
-    pct.classList.toggle("tuned", v !== 100);
-    pct.title = v === 100 ? "Automatic size" : "Back to the automatic size";
-  };
-  const setTo = (v) => {
-    const sc = App.spec.scale || (App.spec.scale = {});
-    sc[key] = Math.round(Math.min(SCALE_MAX, Math.max(SCALE_MIN, v)) * 100) / 100;
-    App.spec._scaleSku = String(App.spec.sku || "");
-    paint();
-    syncScaleSliders();
-    schedulePreview();
-  };
-  const minus = el("button", "size-nudge-btn", "A−");
-  minus.type = "button";
-  minus.title = `Smaller ${label.toLowerCase()}`;
-  minus.onclick = () => setTo(((App.spec.scale || {})[key] || 1) - 0.1);
-  const plus = el("button", "size-nudge-btn big", "A+");
-  plus.type = "button";
-  plus.title = `Bigger ${label.toLowerCase()}`;
-  plus.onclick = () => setTo(((App.spec.scale || {})[key] || 1) + 0.1);
-  pct.onclick = () => setTo(1);
-  wrap.appendChild(minus); wrap.appendChild(pct); wrap.appendChild(plus);
-  paint();
-  return wrap;
-}
-/* A field label with its size buttons on the right. */
-function labelRow(label, nudge) {
-  const row = el("div", "f-label-row");
-  row.appendChild(label);
-  row.appendChild(nudge);
-  return row;
-}
-/* Keep every size button pair in step with spec.scale. */
-function syncSizeNudges() {
-  const sc = App.spec.scale || {};
-  $$("#editorFields .size-nudge").forEach((w) => {
-    const v = Math.round((sc[w.dataset.scaleKey] || 1) * 100);
-    const pct = w.querySelector(".size-nudge-val");
-    if (pct) { pct.textContent = v + "%"; pct.classList.toggle("tuned", v !== 100); }
-  });
-}
 /* A text box that looks like a one-line input but takes Enter as a line
    break on the sign, growing as lines are added. */
 function multilineInput(value) {
@@ -2361,7 +2406,7 @@ let _previewBusy = false;
 let _previewAgain = false;
 function schedulePreview() {
   if (_previewFrame) return;
-  _previewFrame = requestAnimationFrame(() => { _previewFrame = 0; runPreview(); });
+  _previewFrame = requestAnimationFrame(() => { _previewFrame = 0; updateLookDot(); runPreview(); });
 }
 async function runPreview() {
   if (_previewBusy) { _previewAgain = true; return; }
@@ -2492,7 +2537,7 @@ function setPreviewSVG(svg, size) {
   // header, notes and buttons (measured, not guessed).
   const card = stage.closest(".preview-card");
   const chrome = card ? card.offsetHeight - stage.offsetHeight : 240;
-  const stacked = window.matchMedia("(max-width: 1250px)").matches;
+  const stacked = window.matchMedia("(max-width: 1080px)").matches;
   const availH = Math.max(260, (stacked ? window.innerHeight * 0.55 : window.innerHeight - 56 - 36) - chrome - 28);
   const scale = Math.min(availW / (size.w * PPI), availH / (size.h * PPI), 1.6);
   const markup = svg.replace(/^<svg /, `<svg style="width:${size.w * PPI * scale}px;height:${size.h * PPI * scale}px" `);
@@ -2926,20 +2971,10 @@ function startElemDrag(e, d) {
   window.addEventListener("pointercancel", up, { once: true });
 }
 
-/* Push spec.scale back into the slider row that matches each key. */
+/* Push spec.scale back into the Parts list (after a drag on the preview). */
 function syncScaleSliders() {
-  const sc = App.spec.scale || {};
-  $$("#scaleWrap .scale-slider").forEach((s) => {
-    const key = s.dataset.scaleKey;
-    if (!key) return;
-    const pct = Math.round((sc[key] || 1) * 100);
-    s.value = String(pct);
-    const val = s.parentElement.querySelector(".scale-val");
-    if (val && !s.disabled) val.textContent = pct + "%";
-  });
-  const reset = $("#scaleResetBtn");
-  if (reset) reset.disabled = !Object.keys(sc).some((k) => sc[k] && sc[k] !== 1);
-  syncSizeNudges();
+  paintPartSizes();
+  updateLookDot();
 }
 
 /* ---------------- queue rail ---------------- */

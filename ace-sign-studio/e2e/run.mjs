@@ -320,8 +320,10 @@ async function run() {
     // ================= barcode toggle =================
     console.log("→ Code 128 barcode toggle");
     const rectsBefore = await page.$$eval("#signHolder svg rect", (r) => r.length);
-    await page.evaluate(() => { document.querySelector("#fineTune").open = true; }); // barcode lives in the fine-tune section
+    await page.click("#edTab-look"); // barcode & QR live on the Look tab
+    ok("the Look tab shows its controls and hides the fields", await page.evaluate(() => !document.querySelector("#paneLook").hidden && document.querySelector("#paneDetails").hidden));
     await page.check('.f-check:has-text("barcode") input');
+    ok("a changed look marks the Look tab", await page.waitForFunction(() => document.querySelector("#edTab-look").classList.contains("changed"), null, { timeout: 5000 }).then(() => true, () => false));
     await page.waitForFunction(
       (n) => document.querySelectorAll("#signHolder svg rect").length > n + 20,
       rectsBefore,
@@ -689,13 +691,12 @@ async function run() {
     await fill('#editorFields [data-field="sku"]', "3000003");
     await page.press('#editorFields [data-field="sku"]', "Enter");
     await page.waitForFunction(() => !!App.spec.image, null, { timeout: 15000 });
-    await page.evaluate(() => { document.querySelector("#secLayout").open = true; });
+    await page.click("#edTab-look");
     await page.click('#secLayout .seg-btn:has-text("Photo left")');
     await page.click('#secLayout .swatch[title="Green"]');
     await page.waitForTimeout(500);
     ok("arrangement and color are saved on the sign", await page.evaluate(() => App.spec.arrange === "photo-left" && App.spec.style.accent === "#1F6F3F"));
     ok("the preview uses the chosen color", (await page.innerHTML("#signHolder")).includes("#1F6F3F"));
-    await page.evaluate(() => { document.querySelector("#secExtras").open = true; });
     await page.click("#addExtraText");
     await page.fill(".extra-card textarea", "LIMIT 2");
     await page.waitForTimeout(500);
@@ -775,11 +776,20 @@ async function run() {
     const ms251 = await page.evaluate(async () => (await fetch("/api/lookup?q=MS%20251")).json());
     const ms251c = await page.evaluate(async () => (await fetch("/api/lookup?q=MS%20251%20C-BE")).json());
     ok("MS 251 and MS 251 C-BE are separate signs", ms251.stihl.setups.length === 1 && ms251.stihl.setups[0].ace === "7027135" && ms251c.stihl.setups.length === 1 && ms251c.stihl.setups[0].ace === "7027136" && /C-BE/.test(ms251c.name) && !/C-BE/.test(ms251.name), JSON.stringify([ms251.name, ms251c.name]));
-    // text size buttons beside the field labels
-    await page.click('#editorFields .f-field[data-key="name"] .size-nudge-btn.big');
-    ok("A+ beside a field makes that text bigger", await page.evaluate(() => Math.abs((App.spec.scale || {}).name - 1.1) < 0.001));
-    await page.click('#editorFields .f-field[data-key="name"] .size-nudge-val');
+    // the Parts list on the Look tab: size, hide, move
+    await page.click("#edTab-look");
+    await page.click('#partsWrap .part-row[data-part="name"] .part-plus');
+    ok("+ in the Parts list makes that text bigger", await page.evaluate(() => Math.abs((App.spec.scale || {}).name - 1.1) < 0.001));
+    await page.click('#partsWrap .part-row[data-part="name"] .part-pct');
     ok("clicking the size goes back to automatic", await page.evaluate(() => (App.spec.scale || {}).name === 1));
+    await page.click('#partsWrap .part-row[data-part="name"] .part-move-btn');
+    await page.click('#partsWrap .part-movepad [data-dir="up"]');
+    ok("Move nudges a part", await page.evaluate(() => App.spec.nudge && App.spec.nudge.name && App.spec.nudge.name.y < 0));
+    await page.click('#partsWrap .part-row[data-part="barChain"] input.switch');
+    ok("the switch hides a part", await page.evaluate(() => App.spec.hide.barChain === true));
+    await page.click("#scaleResetBtn");
+    ok("Reset all parts brings every part back", await page.evaluate(() => !App.spec.nudge && !App.spec.hide.barChain && !Object.keys(App.spec.scale).length));
+    await page.click("#edTab-details");
     // a part names the machines it fits
     const chain = await page.evaluate(async () => (await fetch("/api/lookup?q=3695%20005%200074")).json());
     ok("a chain loop lookup lists the saws it fits", chain.ok && chain.price === "36.99" && (chain.stihl.fits || []).includes("MS 271"));

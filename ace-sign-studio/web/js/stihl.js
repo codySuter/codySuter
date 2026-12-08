@@ -600,40 +600,55 @@ function buildStihlSetupsEditor(host, onChange) {
   const render = () => {
     list.innerHTML = "";
     App.spec.setups.forEach((s, i) => {
+      // a small card per price: what it is on top, its numbers below,
+      // each with a caption so a filled-in box still says what it holds
       const row = el("div", "stihl-setup" + (s.on === false ? " off" : ""));
+      const top = el("div", "stihl-setup-top");
       const cb = el("input");
       cb.type = "checkbox";
       cb.checked = s.on !== false;
       cb.title = "Show this price on the sign";
+      cb.setAttribute("aria-label", "Show this price on the sign");
       cb.onchange = () => { s.on = cb.checked; row.classList.toggle("off", !cb.checked); onChange(); };
-      const lab = inputEl("text", s.label || "", 'e.g. 18" bar, or Tool only');
+      const lab = inputEl("text", s.label || "", 'What it is, e.g. 18" bar or Tool only');
       lab.className = "f-input stihl-label";
       lab.dataset.field = "setups";
+      lab.setAttribute("aria-label", "What this price is for");
       lab.oninput = () => { s.label = lab.value; onChange(); };
-      const pw = el("div", "prefix-wrap");
-      pw.dataset.prefix = "$";
+      const del = el("button", "q-btn", "✕");
+      del.type = "button";
+      del.title = "Remove this price";
+      del.onclick = () => { App.spec.setups.splice(i, 1); if (!App.spec.setups.length) App.spec.setups.push({ on: true, label: "", price: "", sale: "" }); render(); onChange(); };
+      top.appendChild(cb); top.appendChild(lab); top.appendChild(del);
+      const nums = el("div", "stihl-setup-nums");
+      const cell = (caption, input, prefix) => {
+        const c = el("label", "stihl-cell");
+        c.appendChild(el("span", "stihl-cap", caption));
+        if (prefix) {
+          const w = el("div", "prefix-wrap");
+          w.dataset.prefix = prefix;
+          w.appendChild(input);
+          c.appendChild(w);
+        } else c.appendChild(input);
+        nums.appendChild(c);
+      };
       const price = inputEl("text", s.price || "", "MSRP");
       price.inputMode = "decimal";
       price.title = "Regular price (STIHL MSRP)";
       price.oninput = () => { s.price = price.value; onChange(); };
-      pw.appendChild(price);
-      const sw = el("div", "prefix-wrap");
-      sw.dataset.prefix = "$";
-      const sale = inputEl("text", s.sale || "", "Promo");
+      const sale = inputEl("text", s.sale || "", "none");
       sale.inputMode = "decimal";
       sale.title = "Promo price — leave blank when there is no promotion";
       sale.oninput = () => { s.sale = sale.value; onChange(); };
-      sw.appendChild(sale);
       const ace = inputEl("text", s.ace || "", "Ace SKU");
       ace.className = "f-input stihl-ace";
       ace.inputMode = "numeric";
       ace.title = "Ace SKU for this setup: printed with a barcode next to its price";
       ace.oninput = () => { s.ace = ace.value.trim(); onChange(); };
-      const del = el("button", "q-btn", "✕");
-      del.type = "button";
-      del.title = "Remove this price";
-      del.onclick = () => { App.spec.setups.splice(i, 1); if (!App.spec.setups.length) App.spec.setups.push({ on: true, label: "", price: "", sale: "" }); render(); onChange(); };
-      row.appendChild(cb); row.appendChild(lab); row.appendChild(pw); row.appendChild(sw); row.appendChild(ace); row.appendChild(del);
+      cell("Price", price, "$");
+      cell("Promo price", sale, "$");
+      cell("Ace SKU", ace, null);
+      row.appendChild(top); row.appendChild(nums);
       list.appendChild(row);
     });
     add.disabled = App.spec.setups.length >= STIHL_MAX_SETUPS;
