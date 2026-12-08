@@ -185,7 +185,16 @@ async function run() {
     await page.click(`${card(1)} .mp-up`);
     await page.waitForFunction(() => (App.spec.products[0].spec.name || "").includes("DeWalt"));
     ok("▲ moves it back", true);
-    // position from the preview: drag product 1's cell onto product 2's
+    // position from the preview: drag product 1's cell onto product 2's.
+    // Wait for the preview to finish redrawing after ▲ first: a redraw that
+    // lands mid-drag replaces the cells and drops the gesture (CI flake,
+    // 2026-12-08).
+    await page.waitForFunction(() => {
+      const g0 = document.querySelector('#signHolder svg g[data-product="0"]');
+      const g1 = document.querySelector('#signHolder svg g[data-product="1"]');
+      return g0 && g1 && /DeWalt/i.test(g0.textContent) && /Scotts/i.test(g1.textContent);
+    }, null, { timeout: 10000 });
+    await page.waitForTimeout(500);
     const center = (sel) => page.$eval(sel, (g) => { const r = g.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
     const c0 = await center('#signHolder svg g[data-product="0"]');
     const c1 = await center('#signHolder svg g[data-product="1"]');
