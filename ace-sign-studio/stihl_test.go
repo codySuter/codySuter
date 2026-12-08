@@ -218,3 +218,19 @@ func TestStihlPromoSameDollarsOff(t *testing.T) {
 		t.Errorf("no promo on the site, got %v / %v", s[0].Promo, s[1].Promo)
 	}
 }
+
+// The real MS 271 page (2026-12-08) lists Ace's part numbers on promo and the
+// price file's Hexa-chain part numbers at full price; the promo must win.
+func TestStihlPromoPrefersAceStockedSaw(t *testing.T) {
+	c := getStihl()
+	m := c.match("MS 271")
+	res := &LookupResult{Stihl: &StihlInfo{ModelName: "MS 271", Setups: []StihlSetup{
+		{PN: "1141 200 0841 US", Label: `18"`, BarLen: `18"`, MSRP: 529.99},
+		{PN: "1141 200 0860 US", Label: `20"`, BarLen: `20"`, MSRP: 539.99},
+	}}}
+	w := &stihlWebAnswer{Prices: map[string]float64{"11412000682": 489.99, "11412000681": 479.99, "11412000841": 529.99, "11412000860": 539.99}, Names: map[string]string{}}
+	applyStihlWebAnswer(res, m, w)
+	if s := res.Stihl.Setups; s[0].Promo != 479.99 || s[1].Promo != 489.99 {
+		t.Errorf("promos = %v / %v, want 479.99 / 489.99", s[0].Promo, s[1].Promo)
+	}
+}

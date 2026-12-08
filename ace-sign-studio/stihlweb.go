@@ -442,13 +442,19 @@ func stihlWebFor(m *stihlMatch, diag *[]string) *stihlWebAnswer {
 // saw and bar, or (when the site names no part number we know) under a site
 // setup whose name gives the same saw variant and bar length.
 func (w *stihlWebAnswer) sitePriceFor(c *stihlCatalog, model string, s StihlSetup, all []StihlSetup) float64 {
-	if p, ok := w.Prices[stihlNorm(s.PN)]; ok {
-		return p
-	}
+	// The site can list the same saw and bar twice: the part number Ace
+	// stocks (MS 271 18" = 11412000681, Ace SKU 7027315, on promo) and the
+	// price file's newer one (11412000841, a Hexa-chain version at full
+	// price). The sign prints the Ace SKU, so the lowest of those prices
+	// wins: the promo on the saw the store stocks shows (Cody, 2026-12-08).
+	best := 0.0
 	for sku, p := range w.Prices {
-		if c.samePN(sku, s.PN) {
-			return p
+		if p > 0 && c.samePN(sku, s.PN) && (best == 0 || p < best) {
+			best = p
 		}
+	}
+	if best > 0 {
+		return best
 	}
 	b := barInRe.FindStringSubmatch(s.BarLen + " ")
 	if b == nil {
