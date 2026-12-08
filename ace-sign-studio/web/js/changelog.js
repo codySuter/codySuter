@@ -9,6 +9,13 @@
 
 const CHANGELOG = [
   {
+    version: "5.0.3",
+    date: "December 2026",
+    notes: [
+      "STIHL KombiMotor (KM) signs and other tools without bars or chains no longer show a Bar & Chain box. What comes with the tool (like the loop handle and harness) gets its own COMES WITH box.",
+    ],
+  },
+  {
     version: "5.0.2",
     date: "December 2026",
     notes: [
