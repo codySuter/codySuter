@@ -65,6 +65,8 @@ function stihlFillSpec(spec, res) {
     sale: s.promo ? Number(s.promo).toFixed(2) : "",
     ace: s.ace || "",
   }));
+  // one option needs no name: no "Standard" over a lone price (Cody, 2026-12-08)
+  if (setups.length === 1 && /^standard$/i.test(setups[0].label)) setups[0].label = "";
   if (!setups.length) {
     setups.push({ on: true, label: "", price: st.msrp ? Number(st.msrp).toFixed(2) : (res.price || ""), sale: st.promo ? Number(st.promo).toFixed(2) : (res.salePrice || ""), ace: /^\d{4,9}$/.test(res.sku || "") ? res.sku : "" });
   }
@@ -389,7 +391,8 @@ function stihlPriceTable(x, top, w, h, setups) {
   }
   const availH = top + h - y;
   if (rows.length === 1) {
-    const r = rows[0];
+    const r = Object.assign({}, rows[0]);
+    if (/^standard$/i.test(String(r.label || "").trim())) r.label = "";
     const sale = parseFloat(r.sale) > 0 && parseFloat(r.sale) < parseFloat(r.price || Infinity);
     const labelSize = r.label ? Math.max(9, Math.min(availH * 0.12, w * 0.08)) : 0;
     if (r.label) {

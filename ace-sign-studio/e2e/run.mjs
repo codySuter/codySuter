@@ -742,6 +742,16 @@ async function run() {
     }));
     ok("the STIHL sign has no Ace logo", await page.evaluate(async () => !document.querySelector("#signHolder svg").outerHTML.includes((await getLogoURI()).slice(0, 200))));
     await shot("06b-stihl");
+    // a STIHL item with one option prints no "Standard" over its price
+    await fill('#editorFields [data-field="sku"]', "SHA 140");
+    await page.press('#editorFields [data-field="sku"]', "Enter");
+    await page.waitForFunction(() => Array.isArray(App.spec.setups) && App.spec.setups.length === 1 && /SHA 140/.test(App.spec.name || ""), null, { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(400);
+    ok("a one-option STIHL item has no \"Standard\" label", await page.evaluate(() =>
+      App.spec.setups.length === 1 && !App.spec.setups[0].label && !document.querySelector("#signHolder svg").textContent.includes("Standard")), await page.evaluate(() => JSON.stringify(App.spec.setups)));
+    await fill('#editorFields [data-field="sku"]', "MS 271");
+    await page.press('#editorFields [data-field="sku"]', "Enter");
+    await page.waitForFunction(() => Array.isArray(App.spec.setups) && App.spec.setups.length === 2, null, { timeout: 20000 });
     ok("every small size keeps the Bar & Chain box with its bars and chains", await page.evaluate(async () => {
       for (const id of ["shelf-5x3", "shelf-3x5", "shelf-55x35", "shelf-35x55", "card-6x4", "card-4x6", "counter-7x5", "counter-5x7"]) {
         const svg = await renderSignSVG("stihl_product", currentRenderSpec(), id);
