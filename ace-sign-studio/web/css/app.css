@@ -1332,6 +1332,7 @@ body.elem-dragging,body.elem-dragging *{cursor:ns-resize !important;user-select:
 .hs-status.busy{color:var(--text-2,#71717a)}
 .hs-status.ok{color:var(--text-1,#27272a);font-weight:600}
 .hs-status.err{color:#b91c1c}
+.hs-note{margin-top:4px;font-weight:400;color:var(--text-2,#71717a)}
 .hs-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin:10px 0 18px}
 .hs-results:empty{margin:0}
 .hs-card{display:flex;flex-direction:column;text-align:left;gap:4px;background:var(--surface,#fff);border:1px solid var(--border,#e4e4e7);border-radius:12px;padding:10px;cursor:pointer;font:inherit;color:inherit;animation:page-in var(--t-med,.25s) var(--ease-out,ease) both;animation-delay:calc(var(--i,0) * 25ms);transition:transform var(--t-fast,.15s),box-shadow var(--t-fast,.15s),border-color var(--t-fast,.15s)}

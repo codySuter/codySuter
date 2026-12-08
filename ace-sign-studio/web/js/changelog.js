@@ -9,10 +9,14 @@
 
 const CHANGELOG = [
   {
-    version: "4.8.0",
+    version: "5.0.0",
     date: "December 2026",
     notes: [
       "The QR code on STIHL signs now opens the item's page on stihlusa.com (items stihlusa.com doesn't list still open acehardware.com).",
+      "The search box no longer says “Nothing found” when acehardware.com was just slow or busy. It tries again, and if the site still doesn't answer it says so, so you know to search again instead of rewording.",
+      "When no product matches every word you typed, the search tries fewer words and tells you which words it used.",
+      "STIHL searches forgive typos and plurals (“stil chiansaw”, “stihl blowers”) and find STIHL-only items like AK 20 batteries or Rollomatic bars without typing “STIHL”.",
+      "A STIHL model with more words after it (“MS 250 bar”) shows that saw plus the parts that fit it, instead of jumping straight to the saw's sign. Models typed glued together (“ms271c”) still open the sign.",
     ],
   },
   {

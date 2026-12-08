@@ -6,9 +6,9 @@
 set -e
 cd "$(dirname "$0")"
 
-VERSION="4.8.0"
+VERSION="5.0.0"
 # One-line summary shown in the in-app update banner for older versions.
-NOTES="Ace Sign Studio 4.8: the QR code on STIHL signs opens the item's page on stihlusa.com."
+NOTES="Ace Sign Studio 5.0: STIHL sign QR codes open the item's stihlusa.com page, and the search box is more forgiving (typos, plurals, extra words, and it retries when acehardware.com is slow)."
 # Updates are served from the stable GitHub Release (CI uploads the exe +
 # this manifest there on every green build) — the exe is not in git.
 DL_BASE="https://github.com/codysuter/codysuter/releases/download/ace-sign-studio-windows"
