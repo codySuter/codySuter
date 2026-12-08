@@ -9,6 +9,13 @@
 
 const CHANGELOG = [
   {
+    version: "4.5.0",
+    date: "December 2026",
+    notes: [
+      "Sale, Instant Savings and STIHL promo signs now show the regular price crossed out in red next to the sale price, so the savings are obvious (the clearance signs already did).",
+    ],
+  },
+  {
     version: "4.4.0",
     date: "December 2026",
     notes: [

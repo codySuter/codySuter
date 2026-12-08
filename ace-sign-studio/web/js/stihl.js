@@ -210,7 +210,7 @@ function stihlPriceTable(x, top, w, h, setups) {
     let by = y + blk.h;
     if (sale) {
       const reg = `REG. ${stihlMoney(r.price)}`;
-      m += svgText(x + w / 2, by + regSize * 1.25, reg, "RobotoBold", Math.min(regSize, fitTextSize(reg, "RobotoBold", regSize, w)), GRAY11, { field: "setups" });
+      m += struckRegPrice(x + w / 2, by + regSize * 0.3, reg, regSize, w, "setups").markup;
       by += regSize * 1.6;
     }
     if (skuH) m += stihlSkuBarcode(x + w / 2, by + 4, r.ace, w * 0.6, skuH - 4).markup;
@@ -250,7 +250,7 @@ function stihlPriceTable(x, top, w, h, setups) {
       m += svgText(x + w, cy - ps * 0.38, price, "RobotoBlack", ps, ACE_RED, { anchor: "end", field: "setups" });
       const rw = textWidth(reg, "RobotoBold", rs);
       m += svgText(x + w, cy + ps * 0.42, reg, "RobotoBold", rs, GRAY11, { anchor: "end", field: "setups" });
-      m += `<line x1="${(x + w - rw).toFixed(2)}" y1="${(cy + ps * 0.42 - rs * 0.33).toFixed(2)}" x2="${(x + w).toFixed(2)}" y2="${(cy + ps * 0.42 - rs * 0.33).toFixed(2)}" stroke="${ACE_RED}" stroke-width="${Math.max(1, rs * 0.1).toFixed(2)}"/>`;
+      m += `<line data-strike="1" x1="${(x + w - rw).toFixed(2)}" y1="${(cy + ps * 0.42 - rs * 0.33).toFixed(2)}" x2="${(x + w).toFixed(2)}" y2="${(cy + ps * 0.42 - rs * 0.33).toFixed(2)}" stroke="${ACE_RED}" stroke-width="${Math.max(1, rs * 0.1).toFixed(2)}"/>`;
     } else {
       m += svgText(x + w, cy + ps * 0.36, price, "RobotoBlack", ps, ACE_RED, { anchor: "end", field: "setups" });
     }

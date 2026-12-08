@@ -787,6 +787,12 @@ async function run() {
     await page.waitForFunction(() => App.view === "editor" && App.typeId === "sale" && App.spec.price === "59.99", null, { timeout: 20000 }).catch(() => {});
     let sp = await page.evaluate(() => ({ t: App.typeId, s: App.spec }));
     ok("picking an item on sale opens a filled-in Sale sign", sp.t === "sale" && sp.s.sku === "3000004" && sp.s.price === "59.99" && sp.s.regPrice === "79.99", JSON.stringify({ t: sp.t, sku: sp.s.sku, p: sp.s.price, r: sp.s.regPrice }));
+    await page.waitForFunction(() => { const s = document.querySelector("#signHolder svg"); return s && s.textContent.includes("REG. $79.99"); }, null, { timeout: 15000 }).catch(() => {});
+    ok("a Sale sign shows the regular price struck through", await page.evaluate(() => {
+      const s = document.querySelector("#signHolder svg");
+      return !!s && s.textContent.includes("REG. $79.99") && !!s.querySelector('line[data-strike="1"]');
+    }));
+    await shot("09-sale-strike");
     // an exact SKU skips the list
     await page.click("#homeBtn");
     await page.waitForSelector("#homeSearchInput");
