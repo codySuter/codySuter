@@ -97,7 +97,13 @@ function stihlFillSpec(spec, res) {
   } else {
     spec.fits = "";
   }
-  if (st.includes && !spec.barChain) spec.barChain = "Comes with: " + st.includes;
+  // what's in the box (KombiMotor loop handle and harness, ...) is not a
+  // bar or chain: it gets its own COMES WITH box, and a tool without bars
+  // and chains has no Bar & Chain box (Cody, 2026-12-08)
+  if (st.includes && !spec.barChain && !spec.fits) {
+    spec.fitsTitle = "comes";
+    spec.fits = st.includes;
+  }
   // the features line belongs to this product: a blank one clears the last
   spec.detail = stihlFeatureLine(st.specs);
   return spec;
@@ -541,6 +547,11 @@ AceRenderers.stihl_product = async (spec, W_in, H_in) => {
     if (small) boxH = Math.max(boxH, restH * (hasBC ? 0.4 : 0.3) * elemScale(spec, "info"));
     boxH = Math.min(boxH, restH * 0.55);
     if (boxH < 24) boxH = 0; // no room at all — the sign keeps the price
+  }
+  if (boxH && hasFits && !hasBC) {
+    // a COMES WITH / FITS line or two doesn't need a big box
+    const words = String(spec.fits || "").length;
+    boxH = Math.min(boxH, Math.max(restH * (words > 90 ? 0.22 : 0.15), 48) * elemScale(spec, "info"));
   }
   if (boxH && hasBC && !hasFits) {
     // shrink the box to what the table needs

@@ -754,6 +754,16 @@ async function run() {
     }));
     ok("the STIHL sign has no Ace logo", await page.evaluate(async () => !document.querySelector("#signHolder svg").outerHTML.includes((await getLogoURI()).slice(0, 200))));
     await shot("06b-stihl");
+    // a KombiMotor has no bars or chains: no Bar & Chain box; what comes in
+    // the box gets its own COMES WITH box
+    await fill('#editorFields [data-field="sku"]', "KM 131");
+    await page.press('#editorFields [data-field="sku"]', "Enter");
+    await page.waitForFunction(() => /KM 131/.test(App.spec.name || ""), null, { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(400);
+    ok("a KombiMotor sign has no Bar & Chain box, and shows what comes with it", await page.evaluate(() => {
+      const t = document.querySelector("#signHolder svg").textContent;
+      return !String(App.spec.barChain || "").trim() && /Loop Handle/.test(App.spec.fits || "") && !t.includes("BAR & CHAIN") && t.includes("COMES WITH");
+    }), await page.evaluate(() => JSON.stringify({ bc: App.spec.barChain, fits: App.spec.fits })));
     // a STIHL item with one option prints no "Standard" over its price
     await fill('#editorFields [data-field="sku"]', "SHA 140");
     await page.press('#editorFields [data-field="sku"]', "Enter");
