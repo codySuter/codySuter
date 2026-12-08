@@ -65,6 +65,8 @@ function stihlFillSpec(spec, res) {
     sale: s.promo ? Number(s.promo).toFixed(2) : "",
     ace: s.ace || "",
   }));
+  // one option needs no name: no "Standard" over a lone price (Cody, 2026-12-08)
+  if (setups.length === 1 && /^standard$/i.test(setups[0].label)) setups[0].label = "";
   if (!setups.length) {
     setups.push({ on: true, label: "", price: st.msrp ? Number(st.msrp).toFixed(2) : (res.price || ""), sale: st.promo ? Number(st.promo).toFixed(2) : (res.salePrice || ""), ace: /^\d{4,9}$/.test(res.sku || "") ? res.sku : "" });
   }
@@ -117,40 +119,235 @@ function stihlInfoBox(x, y, w, h, title, text, field) {
   m += svgText(x + pad, y + pad + head * 0.8, title, "RobotoBlack", head, STIHL_ORANGE, { anchor: "start", letterSpacing: (head * 0.06).toFixed(2) });
   const bodyTop = y + pad + head * 1.25;
   const bodyH = y + h - pad - bodyTop;
-  // a wide, short box (landscape) splits its lines into two columns so the
-  // text stays readable: bar & chain for one setup on the left, the next on
-  // the right
-  const cols = lines.length >= 2 && w > h * 2.6 ? 2 : 1;
-  const colGap = pad * 1.5;
-  const colW = (w - 2 * pad - (cols - 1) * colGap) / cols;
-  const per = Math.ceil(lines.length / cols);
-  const groups = [];
-  for (let c = 0; c < cols; c++) groups.push(lines.slice(c * per, (c + 1) * per));
-  // wrap every line into its column, then fit the block's height
-  let size = Math.min(head * 0.95, bodyH / Math.max(1, per) / 1.3);
-  let wrapped = [];
-  for (let tries = 0; tries < 8; tries++) {
-    wrapped = groups.map((g) => {
-      const out = [];
-      for (const l of g) {
-        // one line per bar or chain (shrunk to fit) reads better than a wrap
-        const fit = balancedLines(l, "RobotoMedium", size, colW, 1);
-        for (const wl of fit.lines) out.push({ text: wl, size: Math.min(size, fit.size) });
-      }
-      return out;
+  // Pick the layout that prints the biggest text: one or two columns (a
+  // wide, short box puts one setup's bar & chain on the left, the next on
+  // the right), and each bar or chain on one line or broken in two at a
+  // " · " (price on the first line, SKU and MFG on the second). Small signs
+  // keep the box readable this way (Cody, 2026-12-08).
+  const colGapFor = (cols) => (cols > 1 ? pad * 1.5 : 0);
+  const splitTwo = (l, size, colW) => {
+    const parts = l.split(" · ");
+    let best = null;
+    for (let i = 1; i < parts.length; i++) {
+      const l1 = parts.slice(0, i).join(" · "), l2 = parts.slice(i).join(" · ");
+      const sz = Math.min(fitTextSize(l1, "RobotoMedium", size, colW, 4), fitTextSize(l2, "RobotoMedium", size, colW, 4));
+      if (!best || sz > best.size) best = { size: sz, lines: [l1, l2] };
+    }
+    return best;
+  };
+  const layout = (cols, two) => {
+    const colW = (w - 2 * pad - (cols - 1) * colGapFor(cols)) / cols;
+    const per = Math.ceil(lines.length / cols);
+    const cap = Math.min(head * 0.95, 30);
+    let size = cap;
+    const items = lines.map((l) => {
+      const one = { size: fitTextSize(l, "RobotoMedium", cap, colW, 4), lines: [l] };
+      const t = two ? splitTwo(l, cap, colW) : null;
+      return t && t.size > one.size * 1.05 ? t : one;
     });
-    const tallest = Math.max(...wrapped.map((g) => g.length));
-    if (tallest * size * 1.3 <= bodyH || size <= 7) break;
-    size = Math.max(7, size * 0.88);
-  }
+    const groups = [];
+    for (let c = 0; c < cols; c++) groups.push(items.slice(c * per, (c + 1) * per));
+    for (const it of items) size = Math.min(size, it.size);
+    // lines of one item sit tight; items get a little more air between them
+    const rows = Math.max(...groups.map((g) => g.reduce((n, it) => n + it.lines.length, 0) * 1.2 + Math.max(0, g.length - 1) * 0.25));
+    size = Math.min(size, bodyH / Math.max(1, rows));
+    return { cols, colW, groups, size };
+  };
+  const options = [layout(1, false), layout(1, true)];
+  if (lines.length >= 2) options.push(layout(2, false), layout(2, true));
+  let pick = options[0];
+  for (const o of options) if (o.size > pick.size * 1.02) pick = o;
+  const size = Math.max(5, pick.size);
+  const colGap = colGapFor(pick.cols);
+  const colW = pick.colW;
+  const wrapped = pick.groups.map((g) => {
+    const out = [];
+    g.forEach((it, k) => it.lines.forEach((t, j) => out.push({ text: t, size, gapBefore: k > 0 && j === 0 })));
+    return out;
+  });
   m += `<g data-field="${field}">`;
   wrapped.forEach((g, c) => {
     const x0 = x + pad + c * (colW + colGap);
     let ly = bodyTop + size;
     for (const wl of g) {
-      if (ly > y + h - pad * 0.5) break;
+      if (wl.gapBefore) ly += size * 0.25;
+      if (ly > y + h - pad * 0.3) break;
       m += svgText(x0, ly, wl.text, "RobotoMedium", wl.size, INK, { anchor: "start", field });
-      ly += size * 1.3;
+      ly += size * 1.2;
+    }
+  });
+  return m + `</g>`;
+}
+
+/* BAR & CHAIN box (redesigned 2026-12-08 for Cody: one text size, the item
+   and its price stand out, the numbers line up). Each line of spec.barChain
+   reads "18" bar · $58.99 · SKU 7027332 · MFG 3003 812 3317"; the box shows
+   them as a table:
+
+       BAR & CHAIN          PRICE   ACE SKU   STIHL #
+       18" Bar              $58.99  7027332   3003 812 3317
+       23 RM3 74 Chain      $36.99  7019556   3695 005 0074
+       ─────────────────────────────────────────────
+       20" Bar ...
+
+   A narrow box (portrait and small signs) stacks each item instead: name and
+   price in bold on one line, SKU and STIHL # in gray under it. A wide, short
+   box splits the setups into two columns. The layout that prints the
+   biggest text wins. Lines that don't read as an item fall back to the
+   plain box. */
+function stihlParseBarChain(text) {
+  const items = [];
+  for (const raw of String(text || "").split(/\n+/)) {
+    const l = raw.trim();
+    if (!l) continue;
+    const parts = l.split(/\s+·\s+/);
+    const it = { name: "", price: "", sku: "", mfg: "" };
+    const rest = [];
+    for (const p of parts) {
+      let m;
+      if (!it.price && (m = /^\$\s?(\d[\d,]*(?:\.\d{2})?)$/.exec(p))) it.price = "$" + m[1];
+      else if (!it.sku && (m = /^SKU\s+(\S+)$/i.exec(p))) it.sku = m[1];
+      else if (!it.mfg && (m = /^MFG\s+(.+)$/i.exec(p))) it.mfg = m[1];
+      else rest.push(p);
+    }
+    if (rest.length !== 1 || !(it.price || it.sku || it.mfg)) return null;
+    it.name = rest[0].replace(/\b(bar|chain)\b/gi, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());
+    it.startsGroup = /\bbar$/i.test(it.name);
+    items.push(it);
+  }
+  return items.length ? items : null;
+}
+
+function stihlBarChainBox(x, y, w, h, title, text, field, measureOnly) {
+  const items = stihlParseBarChain(text);
+  if (!items) return measureOnly ? h : stihlInfoBox(x, y, w, h, title, text, field);
+  if (h < 18 || w < 40) return measureOnly ? h : "";
+  const pad = Math.max(5, Math.min(w, h) * 0.07);
+  const B = "RobotoBold", M = "RobotoMedium", H = "RobotoBlack";
+  const has = { price: items.some((i) => i.price), sku: items.some((i) => i.sku), mfg: items.some((i) => i.mfg) };
+  // split the items into setups (a bar starts one) for the dividers and the
+  // two-column layout
+  const groups = [];
+  for (const it of items) {
+    if (!groups.length || it.startsGroup) groups.push([]);
+    groups[groups.length - 1].push(it);
+  }
+  const head0 = Math.min(h * 0.2, Math.max(8, w * 0.06), 22);
+  const cap = head0 * 0.95;
+  const at1 = (t, f) => textWidth(t, f, 1); // width per px of font size
+  const HDR = 0.62; // column headings, relative to the text size
+  const cols = [
+    { key: "name", f: B, head: "" },
+    { key: "price", f: B, head: "PRICE", right: true },
+    { key: "sku", f: M, head: "ACE SKU" },
+    { key: "mfg", f: M, head: "STIHL #", gray: true },
+  ].filter((c) => c.key === "name" || has[c.key]);
+  const plan = (ncol, stacked) => {
+    const colGap = ncol > 1 ? pad * 2 : 0;
+    const cw = (w - 2 * pad - colGap * (ncol - 1)) / ncol;
+    const per = Math.ceil(groups.length / ncol);
+    const parts = [];
+    for (let c = 0; c < ncol; c++) parts.push(groups.slice(c * per, (c + 1) * per));
+    const maxItems = Math.max(...parts.map((g) => g.reduce((n, gr) => n + gr.length, 0)));
+    const maxGroups = Math.max(...parts.map((g) => g.length));
+    let sw, rowsH, widths = null;
+    if (!stacked) {
+      // table: column widths per px of text size, gaps of 1.1 em
+      widths = cols.map((c) => Math.max(at1(c.head, H) * HDR, ...items.map((i) => at1(i[c.key] || "", c.f))));
+      sw = cw / (widths.reduce((a, b) => a + b, 0) + 1.1 * (cols.length - 1));
+      rowsH = HDR * 1.5 + maxItems * 1.32 + (maxGroups - 1) * 0.35;
+    } else {
+      const l1 = Math.max(...items.map((i) => at1(i.name, B) + (i.price ? 0.8 + at1(i.price, B) : 0)));
+      const l2 = Math.max(...items.map((i) => 0.82 * at1([i.sku ? `SKU ${i.sku}` : "", i.mfg ? `STIHL # ${i.mfg}` : ""].filter(Boolean).join("   "), M)));
+      sw = cw / Math.max(l1, l2);
+      rowsH = maxItems * (1.2 + (has.sku || has.mfg ? 0.82 * 1.2 : 0) + 0.3) + (maxGroups - 1) * 0.35;
+    }
+    return { ncol, stacked, colGap, cw, parts, widths, sw, rowsH };
+  };
+  const options = [plan(1, false), plan(1, true)];
+  if (groups.length >= 2) options.push(plan(2, false), plan(2, true));
+  // the heading sits on the table's own heading row when there is one
+  // unless the title fits over the name column, it gets a row of its own
+  const titleFitsNames = (o, S) => !o.stacked && at1(title, H) * Math.max(S, Math.min(head0, S * 1.15)) * 1.06 <= (o.widths[0] + 0.9) * S;
+  let best = null;
+  for (const o of options) {
+    const sized = (own) => Math.max(5, Math.min(cap, o.sw, (h - 2 * pad - (own ? head0 * 1.3 : 0)) / o.rowsH));
+    o.titleRow = o.stacked;
+    o.size = sized(o.titleRow);
+    if (!o.stacked && !titleFitsNames(o, o.size)) {
+      o.titleRow = true;
+      o.size = sized(true);
+    }
+    if (!best || o.size > best.size * 1.03) best = o;
+  }
+  const S = best.size;
+  if (measureOnly) {
+    // the height the box needs at this text size (the sign gives the rest
+    // back to the photo and prices)
+    return Math.min(h, 2 * pad + (best.titleRow ? head0 * 1.3 : 0) + best.rowsH * S + S * 0.3);
+  }
+  let m = roundRect(x, y, w, h, Math.min(8, h * 0.08), "#F4F4F5");
+  m += `<g data-field="${field}">`;
+  // the title: a touch bigger than the table text, never smaller
+  const hs = best.titleRow
+    ? Math.min(head0, fitTextSize(title, H, head0, w - 2 * pad))
+    : Math.min(head0, S * 1.15, ((best.widths[0] + 0.9) * S) / (at1(title, H) * 1.06));
+  const line = (x1, x2, yy) => `<line x1="${x1.toFixed(2)}" y1="${yy.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${yy.toFixed(2)}" stroke="#D4D4D8" stroke-width="${Math.max(0.6, S * 0.06).toFixed(2)}"/>`;
+  const top = y + pad + (best.titleRow ? hs * 1.3 : 0);
+  if (best.titleRow) {
+    m += svgText(x + pad, y + pad + hs * 0.8, title, H, hs, STIHL_ORANGE, { anchor: "start", letterSpacing: (hs * 0.06).toFixed(2) });
+  }
+  if (best.ncol > 1) {
+    // a rule between the two columns keeps them apart
+    const vx = x + pad + best.cw + best.colGap / 2;
+    m += `<line x1="${vx.toFixed(2)}" y1="${(top + (best.titleRow ? 0 : S * 0.2)).toFixed(2)}" x2="${vx.toFixed(2)}" y2="${(y + h - pad).toFixed(2)}" stroke="#D4D4D8" stroke-width="${Math.max(0.6, S * 0.06).toFixed(2)}"/>`;
+  }
+  best.parts.forEach((gs, c) => {
+    const x0 = x + pad + c * (best.cw + best.colGap);
+    const x1 = x0 + best.cw;
+    let ly;
+    if (best.stacked) {
+      ly = top;
+      gs.forEach((g, gi) => {
+        if (gi > 0) { m += line(x0, x1, ly + S * 0.12); ly += S * 0.35; }
+        for (const it of g) {
+          ly += S * 1.0;
+          m += svgText(x0, ly, it.name, B, S, INK, { anchor: "start", field });
+          if (it.price) m += svgText(x1, ly, it.price, B, S, INK, { anchor: "end", field });
+          const sub = [it.sku ? `SKU ${it.sku}` : "", it.mfg ? `STIHL # ${it.mfg}` : ""].filter(Boolean).join("   ");
+          if (sub) { ly += S * 0.82 * 1.2; m += svgText(x0, ly, sub, M, S * 0.82, GRAY11, { anchor: "start", field }); }
+          ly += S * 0.5;
+        }
+      });
+    } else {
+      // column x positions: spread the spare width between the columns
+      const gapEm = 1.1;
+      const used = (best.widths.reduce((a, b) => a + b, 0) + gapEm * (cols.length - 1)) * S;
+      const extra = cols.length > 1 ? Math.max(0, best.cw - used) / (cols.length - 1) : 0;
+      const xs = [];
+      let cx = x0;
+      cols.forEach((col, i) => { xs.push(cx); cx += best.widths[i] * S + gapEm * S + extra; });
+      // heading row: the box title over the names, column names over the rest
+      const hy = top + Math.max(best.titleRow ? 0 : hs, S * HDR) * 0.85;
+      if (c === 0 && !best.titleRow) m += svgText(x0, hy, title, H, hs, STIHL_ORANGE, { anchor: "start", letterSpacing: (hs * 0.06).toFixed(2) });
+      cols.forEach((col, i) => {
+        if (!col.head) return;
+        const hx = col.right ? xs[i] + best.widths[i] * S : xs[i];
+        m += svgText(hx, hy, col.head, H, S * HDR, GRAY11, { anchor: col.right ? "end" : "start", letterSpacing: (S * HDR * 0.08).toFixed(2) });
+      });
+      ly = hy + S * HDR * 0.55;
+      gs.forEach((g, gi) => {
+        if (gi > 0) { m += line(x0, x1, ly + S * 0.3); ly += S * 0.35; }
+        for (const it of g) {
+          ly += S * 1.32;
+          cols.forEach((col, i) => {
+            const v = it[col.key];
+            if (!v) return;
+            const tx = col.right ? xs[i] + best.widths[i] * S : xs[i];
+            m += svgText(tx, ly - S * 0.28, v, col.f, S, col.gray ? GRAY11 : INK, { anchor: col.right ? "end" : "start", field });
+          });
+        }
+      });
     }
   });
   return m + `</g>`;
@@ -194,7 +391,8 @@ function stihlPriceTable(x, top, w, h, setups) {
   }
   const availH = top + h - y;
   if (rows.length === 1) {
-    const r = rows[0];
+    const r = Object.assign({}, rows[0]);
+    if (/^standard$/i.test(String(r.label || "").trim())) r.label = "";
     const sale = parseFloat(r.sale) > 0 && parseFloat(r.sale) < parseFloat(r.price || Infinity);
     const labelSize = r.label ? Math.max(9, Math.min(availH * 0.12, w * 0.08)) : 0;
     if (r.label) {
@@ -217,20 +415,30 @@ function stihlPriceTable(x, top, w, h, setups) {
     return m;
   }
   const rowH = availH / rows.length;
-  const size = Math.max(9, Math.min(rowH * 0.62, w * 0.11));
+  // a promo row stacks the sale and regular price (1.25 em), so it gets a
+  // little less height per em
+  const size = Math.max(9, Math.min(rowH * (anySale ? 0.6 : 0.62), w * 0.11));
   const priceW = textWidth("$0000.00", "RobotoBlack", size);
   // the barcode column sits between the label and the price
   const bcW = anySku ? Math.min(w * 0.26, 160, Math.max(80, rowH * 2.4)) : 0;
   const gap = size * 0.4;
   const labelW = Math.max(20, w - priceW - size * 0.6 - (bcW ? bcW + gap : 0));
+  // every option row uses the same label size and the same price size
+  // (Cody, 2026-12-08): the longest label and the widest price set them
+  const labMax = size * 0.72;
+  const ones = rows.map((r) => balancedLines(r.label || "", "RobotoBold", labMax, labelW, 1));
+  const twoLines = ones.some((o) => o.size < labMax * 0.8);
+  const fits = twoLines ? rows.map((r) => balancedLines(r.label || "", "RobotoBold", labMax, labelW, 2)) : ones;
+  const labSize = Math.min(...fits.map((f) => f.size), (rowH * 0.9) / (Math.max(...fits.map((f) => f.lines.length)) * 1.12));
+  const rowPS = Math.min(...rows.map((r) => {
+    const sale = parseFloat(r.sale) > 0 && parseFloat(r.sale) < parseFloat(r.price || Infinity);
+    return fitTextSize(stihlMoney(sale ? r.sale : r.price), "RobotoBlack", size, priceW + size * 0.4);
+  }));
   rows.forEach((r, i) => {
     const cy = y + rowH * i + rowH / 2;
     const sale = parseFloat(r.sale) > 0 && parseFloat(r.sale) < parseFloat(r.price || Infinity);
     if (i > 0) m += `<line x1="${x.toFixed(2)}" y1="${(y + rowH * i).toFixed(2)}" x2="${(x + w).toFixed(2)}" y2="${(y + rowH * i).toFixed(2)}" stroke="${GRAY5}" stroke-width="1"/>`;
-    const lab = r.label || "";
-    // one line when it fits nearly full size ("18\" bar"), else two
-    const one = balancedLines(lab, "RobotoBold", size * 0.72, labelW, 1);
-    const fit = one.size >= size * 0.72 * 0.8 ? one : balancedLines(lab, "RobotoBold", size * 0.72, labelW, 2);
+    const fit = { size: labSize, lines: fits[i].lines };
     const lh = fit.size * 1.12;
     let ly = cy - (fit.lines.length * lh) / 2 + fit.size * 0.8;
     for (const line of fit.lines) {
@@ -243,14 +451,17 @@ function stihlPriceTable(x, top, w, h, setups) {
       m += bc.markup;
     }
     const price = stihlMoney(sale ? r.sale : r.price);
-    const ps = Math.min(size, fitTextSize(price, "RobotoBlack", size, priceW + size * 0.4));
+    const ps = rowPS;
     if (sale) {
       const reg = stihlMoney(r.price);
       const rs = ps * 0.42;
-      m += svgText(x + w, cy - ps * 0.38, price, "RobotoBlack", ps, ACE_RED, { anchor: "end", field: "setups" });
+      // sale price over the struck regular price, centred in the row so
+      // neither touches the row line or the promo chip
+      m += svgText(x + w, cy + ps * 0.1, price, "RobotoBlack", ps, ACE_RED, { anchor: "end", field: "setups" });
       const rw = textWidth(reg, "RobotoBold", rs);
-      m += svgText(x + w, cy + ps * 0.42, reg, "RobotoBold", rs, GRAY11, { anchor: "end", field: "setups" });
-      m += `<line data-strike="1" x1="${(x + w - rw).toFixed(2)}" y1="${(cy + ps * 0.42 - rs * 0.33).toFixed(2)}" x2="${(x + w).toFixed(2)}" y2="${(cy + ps * 0.42 - rs * 0.33).toFixed(2)}" stroke="${ACE_RED}" stroke-width="${Math.max(1, rs * 0.1).toFixed(2)}"/>`;
+      const ry = cy + ps * 0.62;
+      m += svgText(x + w, ry, reg, "RobotoBold", rs, GRAY11, { anchor: "end", field: "setups" });
+      m += `<line data-strike="1" x1="${(x + w - rw).toFixed(2)}" y1="${(ry - rs * 0.33).toFixed(2)}" x2="${(x + w).toFixed(2)}" y2="${(ry - rs * 0.33).toFixed(2)}" stroke="${ACE_RED}" stroke-width="${Math.max(1, rs * 0.1).toFixed(2)}"/>`;
     } else {
       m += svgText(x + w, cy + ps * 0.36, price, "RobotoBlack", ps, ACE_RED, { anchor: "end", field: "setups" });
     }
@@ -314,18 +525,25 @@ AceRenderers.stihl_product = async (spec, W_in, H_in) => {
       String(spec.fits || "").split("\n").filter(Boolean).length,
     );
     boxH = Math.min(restH * 0.42, Math.max(restH * 0.2, restH * (0.12 + 0.05 * nLines))) * elemScale(spec, "info");
+    // small signs give the box a bigger share so the bars and chains stay
+    // readable (Cody, 2026-12-08: small sizes keep the Bar & Chain box)
+    if (small) boxH = Math.max(boxH, restH * (hasBC ? 0.4 : 0.3) * elemScale(spec, "info"));
     boxH = Math.min(boxH, restH * 0.55);
-    if (boxH < 30) boxH = 0; // too small to read — the sign keeps the price
+    if (boxH < 24) boxH = 0; // no room at all — the sign keeps the price
+  }
+  if (boxH && hasBC && !hasFits) {
+    // shrink the box to what the table needs
+    boxH = Math.max(Math.min(boxH, 24), stihlBarChainBox(left, 0, maxW, boxH, "BAR & CHAIN", spec.barChain, "barChain", true));
   }
   if (boxH) {
     const by = contentBottom - boxH;
     const fitsTitle = STIHL_FITS_TITLES[spec.fitsTitle] || "FITS";
     if (hasBC && hasFits) {
       const bw = (maxW - gap) / 2;
-      markup += stihlInfoBox(left, by, bw, boxH, "BAR & CHAIN", spec.barChain, "barChain");
+      markup += stihlBarChainBox(left, by, bw, boxH, "BAR & CHAIN", spec.barChain, "barChain");
       markup += stihlInfoBox(left + bw + gap, by, bw, boxH, fitsTitle, spec.fits, "fits");
     } else if (hasBC) {
-      markup += stihlInfoBox(left, by, maxW, boxH, "BAR & CHAIN", spec.barChain, "barChain");
+      markup += stihlBarChainBox(left, by, maxW, boxH, "BAR & CHAIN", spec.barChain, "barChain");
     } else {
       markup += stihlInfoBox(left, by, maxW, boxH, fitsTitle, spec.fits, "fits");
     }

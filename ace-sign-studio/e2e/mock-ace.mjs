@@ -123,13 +123,14 @@ export function startMockAce() {
     }
     if (path === "/en/p/chainsaws-ms-271-gasoline-chainsaw-1027150") {
       const base = `http://127.0.0.1:${server.address().port}`;
-      // the 18" setup is on a STIHL promotion: $479.99 against $529.99 MSRP
+      // Shaped like the real site: the page lists the part number Ace still
+      // uses for the 20" saw (0682), not the price file's newer one (0860),
+      // and prices only that default bar length: $489.99 against $539.99
+      // ($50 off). The 18" gets the same $50 off: $479.99 against $529.99.
       const ld = {
-        "@type": "Product", name: "MS 271 Gasoline Chainsaw", image: [`${base}/img/stihl-ms271.png`],
-        model: [
-          { "@type": "ProductModel", sku: "11412000841US", offers: { "@type": "Offer", price: "479.99" } },
-          { "@type": "ProductModel", sku: "11412000860US", offers: { "@type": "Offer", price: "539.99" } },
-        ],
+        "@context": "https://schema.org", "@type": "Product", name: "MS 271 Gasoline Chainsaw", image: [`${base}/img/stihl-ms271.png`],
+        sku: "11412000682US",
+        offers: [{ "@type": "Offer", price: "539.99" }, { "@type": "Offer", price: "489.99" }],
       };
       res.writeHead(200, { "Content-Type": "text/html" }).end(
         `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body>MS 271</body></html>`

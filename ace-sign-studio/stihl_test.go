@@ -157,3 +157,64 @@ func TestStihlVariantsAreSeparateSaws(t *testing.T) {
 		}
 	}
 }
+
+// stihlusa.com (and Ace's SKU list) still name the MS 271 setups by older
+// part numbers than the price file; a promotion listed under one must still
+// reach the matching bar length (Cody, 2026-12-08).
+func TestStihlSitePriceUnderOlderPartNumber(t *testing.T) {
+	c := getStihl()
+	if !c.samePN("11412000682US", "1141 200 0860 US") || !c.samePN("11412000681", "1141 200 0841 US") {
+		t.Fatalf("MS 271 aliases missing: %v / %v", c.pnAlias["11412000682"], c.pnAlias["11412000681"])
+	}
+	if c.samePN("11412000682", "1141 200 0841 US") {
+		t.Fatal("20\" part number matched the 18\" setup")
+	}
+	html := `<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Product","name":"MS 271","sku":"11412000682US",` +
+		`"offers":[{"@type":"Offer","price":"539.99"},{"@type":"Offer","price":"489.99"}],` +
+		`"hasVariant":[{"@type":"Product","name":"MS 271 18\"","sku":"11412000681US","offers":{"@type":"AggregateOffer","lowPrice":"479.99"}}]}]}</script>`
+	info := parseStihlPage(html)
+	w := &stihlWebAnswer{Prices: map[string]float64{}, Names: map[string]string{}}
+	for _, pm := range info.Models {
+		w.Prices[pm.SKU] = pm.Price
+		w.Names[pm.SKU] = pm.Name
+	}
+	setups := []StihlSetup{{PN: "1141 200 0841 US", BarLen: `18"`, MSRP: 529.99}, {PN: "1141 200 0860 US", BarLen: `20"`, MSRP: 539.99}}
+	if p := w.sitePriceFor(c, "MS 271", setups[0], setups); p != 479.99 {
+		t.Errorf("18\" site price = %v, want 479.99 (%+v)", p, info.Models)
+	}
+	if p := w.sitePriceFor(c, "MS 271", setups[1], setups); p != 489.99 {
+		t.Errorf("20\" site price = %v, want 489.99 (%+v)", p, info.Models)
+	}
+}
+
+// stihlusa.com prices only its default bar length; the saw's other bar
+// lengths get the same dollar amount off (Cody, 2026-12-08), unless the
+// site prices another bar length without that discount.
+func TestStihlPromoSameDollarsOff(t *testing.T) {
+	c := getStihl()
+	m := c.match("MS 271")
+	if m == nil {
+		t.Fatal("no MS 271")
+	}
+	run := func(prices map[string]float64) []StihlSetup {
+		res := &LookupResult{Stihl: &StihlInfo{ModelName: "MS 271", Setups: []StihlSetup{
+			{PN: "1141 200 0841 US", Label: `18"`, BarLen: `18"`, MSRP: 529.99},
+			{PN: "1141 200 0860 US", Label: `20"`, BarLen: `20"`, MSRP: 539.99},
+		}}}
+		w := &stihlWebAnswer{Prices: prices, Names: map[string]string{}}
+		applyStihlWebAnswer(res, m, w)
+		return res.Stihl.Setups
+	}
+	s := run(map[string]float64{"11412000682": 489.99})
+	if s[1].Promo != 489.99 || s[0].Promo != 479.99 {
+		t.Errorf("same $ off: got %v / %v", s[0].Promo, s[1].Promo)
+	}
+	s = run(map[string]float64{"11412000682": 489.99, "11412000681": 529.99})
+	if s[0].Promo != 0 {
+		t.Errorf("18\" priced at MSRP on the site must stay at MSRP, got %v", s[0].Promo)
+	}
+	s = run(map[string]float64{"11412000682": 539.99})
+	if s[0].Promo != 0 || s[1].Promo != 0 {
+		t.Errorf("no promo on the site, got %v / %v", s[0].Promo, s[1].Promo)
+	}
+}

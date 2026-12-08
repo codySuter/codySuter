@@ -721,7 +721,7 @@ async function run() {
     await page.waitForFunction(() => Array.isArray(App.spec.setups) && App.spec.setups.length === 2 && !!App.spec.barChain, null, { timeout: 20000 });
     const st = await page.evaluate(() => App.spec);
     ok("a model lookup fills one price per bar length at STIHL MSRP", st.setups[0].label === '18" bar' && st.setups[0].price === "529.99" && st.setups[1].price === "539.99", JSON.stringify(st.setups));
-    ok("the stihlusa.com promotion fills in as the 18\" sale price", st.setups[0].sale === "479.99" && !st.setups[1].sale, JSON.stringify(st.setups));
+    ok("the stihlusa.com promotion (shown for the 20\" under Ace's older part number) fills in, and the 18\" gets the same $ off", st.setups[0].sale === "479.99" && st.setups[1].sale === "489.99", JSON.stringify(st.setups));
     ok("the photo comes from stihlusa.com", /stihl-ms271/.test(st.image || ""), st.image);
     ok("bar & chain fill in with their own prices", /18" bar · \$58\.99/.test(st.barChain) && /23 RM3 74 chain · \$36\.99/.test(st.barChain), st.barChain);
     ok("each bar and chain shows its Ace SKU and STIHL part number", /bar · \$58\.99 · SKU 7027332 · MFG 3003 812 3317/.test(st.barChain) && /chain · \$36\.99 · SKU 7019556 · MFG 3695 005 0074/.test(st.barChain), st.barChain);
@@ -731,7 +731,7 @@ async function run() {
     await page.waitForFunction((f) => { const t = (new Function("return " + f))()(); return t.includes("STIHL PROMO") && t.includes("BAR & CHAIN"); }, stihlSvg.toString(), { timeout: 15000 }).catch(() => {});
     ok("the sign shows the promo, the regular price and the bar & chain box", await page.evaluate(() => {
       const t = document.querySelector("#signHolder svg").textContent;
-      return t.includes("STIHL PROMO") && t.includes("$479.99") && t.includes("$529.99") && t.includes("BAR & CHAIN");
+      return t.includes("STIHL PROMO") && t.includes("$479.99") && t.includes("$529.99") && t.includes("$489.99") && t.includes("$539.99") && t.includes("BAR & CHAIN");
     }));
     ok("each price row carries its Ace SKU", st.setups[0].ace === "7027315" && st.setups[1].ace === "7028967", JSON.stringify(st.setups));
     ok("each price row has a barcode with its Ace SKU for the register", await page.evaluate(() => {
@@ -742,6 +742,24 @@ async function run() {
     }));
     ok("the STIHL sign has no Ace logo", await page.evaluate(async () => !document.querySelector("#signHolder svg").outerHTML.includes((await getLogoURI()).slice(0, 200))));
     await shot("06b-stihl");
+    // a STIHL item with one option prints no "Standard" over its price
+    await fill('#editorFields [data-field="sku"]', "SHA 140");
+    await page.press('#editorFields [data-field="sku"]', "Enter");
+    await page.waitForFunction(() => Array.isArray(App.spec.setups) && App.spec.setups.length === 1 && /SHA 140/.test(App.spec.name || ""), null, { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(400);
+    ok("a one-option STIHL item has no \"Standard\" label", await page.evaluate(() =>
+      App.spec.setups.length === 1 && !App.spec.setups[0].label && !document.querySelector("#signHolder svg").textContent.includes("Standard")), await page.evaluate(() => JSON.stringify(App.spec.setups)));
+    await fill('#editorFields [data-field="sku"]', "MS 271");
+    await page.press('#editorFields [data-field="sku"]', "Enter");
+    await page.waitForFunction(() => Array.isArray(App.spec.setups) && App.spec.setups.length === 2, null, { timeout: 20000 });
+    ok("every small size keeps the Bar & Chain box with its bars and chains", await page.evaluate(async () => {
+      for (const id of ["shelf-5x3", "shelf-3x5", "shelf-55x35", "shelf-35x55", "card-6x4", "card-4x6", "counter-7x5", "counter-5x7"]) {
+        const svg = await renderSignSVG("stihl_product", currentRenderSpec(), id);
+        const t = String(svg);
+        if (!/BAR &(amp;)? CHAIN/.test(t) || !t.includes("7027332") || !t.includes("7020403") || !t.includes("3695 005 0081")) return false;
+      }
+      return true;
+    }));
     // different saws of one line get their own signs
     const ms251 = await page.evaluate(async () => (await fetch("/api/lookup?q=MS%20251")).json());
     const ms251c = await page.evaluate(async () => (await fetch("/api/lookup?q=MS%20251%20C-BE")).json());
