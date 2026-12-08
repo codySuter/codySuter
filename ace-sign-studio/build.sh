@@ -6,9 +6,9 @@
 set -e
 cd "$(dirname "$0")"
 
-VERSION="4.5.0"
+VERSION="4.6.0"
 # One-line summary shown in the in-app update banner for older versions.
-NOTES="Ace Sign Studio 4.5: sale and promo signs show the regular price crossed out in red next to the sale price, so the savings are obvious."
+NOTES="Ace Sign Studio 4.6: STIHL promos now show on every bar length (like the MS 271), and the Bar & Chain box has a cleaner table layout that stays readable on every sign size."
 # Updates are served from the stable GitHub Release (CI uploads the exe +
 # this manifest there on every green build) — the exe is not in git.
 DL_BASE="https://github.com/codysuter/codysuter/releases/download/ace-sign-studio-windows"

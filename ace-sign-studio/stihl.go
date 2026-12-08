@@ -106,6 +106,10 @@ type stihlCatalog struct {
 	barLoops          map[string][]string
 	baseOf            map[string]string   // "MS 251 C-BE" -> "MS 251"
 	variantsOf        map[string][]string // "MS 251" -> ["MS 251", "MS 251 C-BE"]
+	// pnAlias: the part number Ace (and stihlusa.com) still use for a saw
+	// setup -> the price file's newer part number for the same saw, variant
+	// and bar ("11412000682" -> "11412000860", MS 271 20")
+	pnAlias map[string]string
 }
 
 var (
@@ -209,8 +213,10 @@ func variantSet(v string) string {
 // fillAceSkus gives a setup the Ace SKU Ace stocks it under when the price
 // file's (newer) part number has none on the SKU list: same saw, same
 // variant, same bar length, and only when exactly one active Ace item fits.
+// The same match records the older part number as an alias of the setup, so
+// a stihlusa.com price listed under it still finds the setup.
 func (c *stihlCatalog) fillAceSkus(list [][]string) {
-	type cand struct{ ace, model, variant, bar string }
+	type cand struct{ pn, ace, model, variant, bar string }
 	var cands []cand
 	for _, r := range list {
 		if len(r) < 4 || r[1] == "" {
@@ -231,35 +237,53 @@ func (c *stihlCatalog) fillAceSkus(list [][]string) {
 		if mk == "" || b == nil {
 			continue
 		}
-		cands = append(cands, cand{aceSkuNorm(r[1]), mk, variantSet(stihlVariant(name)), b[1]})
+		cands = append(cands, cand{stihlNorm(r[0]), aceSkuNorm(r[1]), mk, variantSet(stihlVariant(name)), b[1]})
+	}
+	if c.pnAlias == nil {
+		c.pnAlias = map[string]string{}
 	}
 	for key, md := range c.models {
 		base := c.base(key)
 		v := variantSet(strings.TrimSpace(strings.TrimPrefix(key, base)))
 		for i, cf := range md.Configs {
-			if it, ok := c.items[stihlNorm(cf.PN)]; ok && it.Ace != "" {
-				continue
-			}
 			b := barInRe.FindStringSubmatch(cf.BarLen + " ")
 			if b == nil {
 				continue
 			}
-			found := ""
-			n := 0
+			var hits []cand
+			aces := map[string]bool{}
 			for _, cd := range cands {
 				if cd.model == base && cd.variant == v && cd.bar == b[1] {
-					if cd.ace != found {
-						n++
-					}
-					found = cd.ace
+					hits = append(hits, cd)
+					aces[cd.ace] = true
 				}
 			}
-			if n == 1 {
-				md.Configs[i].Ace = found
+			if len(aces) != 1 {
+				continue
 			}
+			own := stihlNorm(cf.PN)
+			for _, h := range hits {
+				// a part number still in the price file is its own item, not an alias
+				if _, listed := c.items[h.pn]; h.pn != "" && h.pn != own && !listed {
+					c.pnAlias[h.pn] = own
+				}
+			}
+			if it, ok := c.items[own]; ok && it.Ace != "" {
+				continue
+			}
+			md.Configs[i].Ace = hits[0].ace
 		}
 		c.models[key] = md
 	}
+}
+
+// samePN: a and b name the same saw setup, directly or through an alias.
+func (c *stihlCatalog) samePN(a, b string) bool {
+	a, b = stihlNorm(a), stihlNorm(b)
+	if a == "" || b == "" {
+		return false
+	}
+	return a == b || c.pnAlias[a] == b || c.pnAlias[b] == a
 }
 
 /* ---------- one model per saw ----------

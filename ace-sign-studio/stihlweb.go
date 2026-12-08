@@ -211,51 +211,77 @@ func stihlPagesFor(ctx context.Context, model string, diag *[]string) []string {
 }
 
 // parseStihlPage reads a product page's JSON-LD: name, photo, and each
-// setup's part number and price on the site.
+// setup's part number and price on the site. The page may describe its
+// setups as the Product itself, as "model" / "hasVariant" entries, or inside
+// an "@graph"; offers may be one offer, a list, or an AggregateOffer.
+// Where the same part number shows more than one price, the lowest wins
+// (a promotion is the lower one).
 func parseStihlPage(html string) *stihlPageInfo {
 	info := &stihlPageInfo{At: time.Now()}
+	idx := map[string]int{}
+	add := func(sku, name string, price float64) {
+		if sku == "" {
+			return
+		}
+		if i, ok := idx[sku]; ok {
+			pm := &info.Models[i]
+			if price > 0 && (pm.Price == 0 || price < pm.Price) {
+				pm.Price = price
+			}
+			if pm.Name == "" {
+				pm.Name = name
+			}
+			return
+		}
+		idx[sku] = len(info.Models)
+		info.Models = append(info.Models, stihlPageModel{SKU: sku, Name: name, Price: price})
+	}
+	var walk func(v any, depth int)
+	walk = func(v any, depth int) {
+		if depth > 6 {
+			return
+		}
+		switch n := v.(type) {
+		case []any:
+			for _, x := range n {
+				walk(x, depth+1)
+			}
+		case map[string]any:
+			if g, ok := n["@graph"]; ok {
+				walk(g, depth+1)
+			}
+			t := typeString(n["@type"])
+			if t != "Product" && t != "ProductGroup" && t != "ProductModel" && depth > 0 && n["sku"] == nil && n["mpn"] == nil {
+				return
+			}
+			if t == "Product" || t == "ProductGroup" {
+				if info.Name == "" {
+					info.Name = stringish(n["name"])
+				}
+				if info.Image == "" {
+					info.Image = firstImage(n["image"])
+				}
+			}
+			sku := stihlNorm(stringish(n["sku"]))
+			if sku == "" {
+				sku = stihlNorm(stringish(n["mpn"]))
+			}
+			if sku != "" {
+				add(sku, stringish(n["name"]), stihlOfferPrice(n["offers"]))
+			}
+			for _, k := range []string{"model", "hasVariant"} {
+				if sub, ok := n[k]; ok {
+					walk(sub, depth+1)
+				}
+			}
+		}
+	}
 	for _, m := range jsonLDRe.FindAllStringSubmatch(html, -1) {
-		var node map[string]any
+		var node any
 		if json.Unmarshal([]byte(strings.TrimSpace(m[1])), &node) != nil {
 			continue
 		}
-		if typeString(node["@type"]) != "Product" {
-			continue
-		}
-		info.Name = stringish(node["name"])
-		info.Image = firstImage(node["image"])
-		addModel := func(v any) {
-			mm, ok := v.(map[string]any)
-			if !ok {
-				return
-			}
-			sku := stihlNorm(stringish(mm["sku"]))
-			if sku == "" {
-				sku = stihlNorm(stringish(mm["mpn"]))
-			}
-			if sku == "" {
-				return
-			}
-			pm := stihlPageModel{SKU: sku, Name: stringish(mm["name"])}
-			if off, ok := mm["offers"].(map[string]any); ok {
-				pm.Price, _ = strconv.ParseFloat(stringish(off["price"]), 64)
-			}
-			info.Models = append(info.Models, pm)
-		}
-		switch ms := node["model"].(type) {
-		case []any:
-			for _, v := range ms {
-				addModel(v)
-			}
-		case map[string]any:
-			addModel(ms)
-		}
-		if vs, ok := node["hasVariant"].([]any); ok {
-			for _, v := range vs {
-				addModel(v)
-			}
-		}
-		break
+		walk(node, 0)
 	}
 	if info.Image == "" {
 		if m := ogImageRe.FindStringSubmatch(html); m != nil {
@@ -266,6 +292,47 @@ func parseStihlPage(html string) *stihlPageInfo {
 		info.Image = stihlSite + info.Image
 	}
 	return info
+}
+
+// stihlOfferPrice: the lowest price in an offers value (one offer, a list of
+// offers, or an AggregateOffer's lowPrice).
+func stihlOfferPrice(v any) float64 {
+	best := 0.0
+	take := func(x any) {
+		p, err := strconv.ParseFloat(strings.TrimPrefix(strings.TrimSpace(stringish(x)), "$"), 64)
+		if err == nil && p > 0 && (best == 0 || p < best) {
+			best = p
+		}
+	}
+	switch o := v.(type) {
+	case []any:
+		for _, x := range o {
+			if p := stihlOfferPrice(x); p > 0 && (best == 0 || p < best) {
+				best = p
+			}
+		}
+	case map[string]any:
+		take(o["price"])
+		take(o["lowPrice"])
+		if ps, ok := o["priceSpecification"]; ok {
+			switch q := ps.(type) {
+			case map[string]any:
+				take(q["price"])
+			case []any:
+				for _, x := range q {
+					if mm, ok := x.(map[string]any); ok {
+						take(mm["price"])
+					}
+				}
+			}
+		}
+		if inner, ok := o["offers"]; ok {
+			if p := stihlOfferPrice(inner); p > 0 && (best == 0 || p < best) {
+				best = p
+			}
+		}
+	}
+	return best
 }
 
 func stihlPage(ctx context.Context, pageURL string, diag *[]string) *stihlPageInfo {
@@ -296,12 +363,16 @@ type stihlWebAnswer struct {
 	Page   string
 	Image  string
 	Prices map[string]float64 // normalized part number -> price on stihlusa.com
+	Names  map[string]string  // normalized part number -> the site's name for it
 }
 
-// stihlWebFor finds the stihlusa.com page for a lookup: the page that lists
-// the looked-up part number, else the first page for its model.
+// stihlWebFor reads the stihlusa.com pages for a lookup's model (up to 4)
+// and merges their prices. The photo comes from the page that lists the
+// looked-up part number (or one of the setups' part numbers), else the
+// first page.
 func stihlWebFor(m *stihlMatch, diag *[]string) *stihlWebAnswer {
-	model := getStihl().base(m.model)
+	c := getStihl()
+	model := c.base(m.model)
 	if model == "" && m.item != nil {
 		model = stihlModelKey(m.item.Desc)
 	}
@@ -315,11 +386,17 @@ func stihlWebFor(m *stihlMatch, diag *[]string) *stihlWebAnswer {
 		*diag = append(*diag, "No stihlusa.com page found for "+model)
 		return nil
 	}
-	want := ""
+	var want []string
 	if m.item != nil {
-		want = stihlNorm(m.item.PN)
+		want = append(want, m.item.PN)
 	}
-	var first *stihlWebAnswer
+	if md, ok := c.models[m.model]; ok {
+		for _, cf := range md.Configs {
+			want = append(want, cf.PN)
+		}
+	}
+	out := &stihlWebAnswer{Prices: map[string]float64{}, Names: map[string]string{}}
+	best := -1 // how well the photo's page matches: 2 the item, 1 a setup
 	for i, p := range pages {
 		if i >= 4 || ctx.Err() != nil {
 			break
@@ -328,24 +405,84 @@ func stihlWebFor(m *stihlMatch, diag *[]string) *stihlWebAnswer {
 		if info == nil {
 			continue
 		}
-		a := &stihlWebAnswer{Page: p, Image: info.Image, Prices: map[string]float64{}}
-		has := false
+		score := 0
 		for _, pm := range info.Models {
 			if pm.Price > 0 {
-				a.Prices[pm.SKU] = pm.Price
+				if old, ok := out.Prices[pm.SKU]; !ok || pm.Price < old {
+					out.Prices[pm.SKU] = pm.Price
+				}
 			}
-			if pm.SKU == want {
-				has = true
+			if pm.Name != "" {
+				out.Names[pm.SKU] = pm.Name
+			}
+			for j, w := range want {
+				if c.samePN(pm.SKU, w) {
+					if j == 0 && m.item != nil {
+						score = 2
+					} else if score < 1 {
+						score = 1
+					}
+				}
 			}
 		}
-		if has || want == "" {
-			return a
-		}
-		if first == nil {
-			first = a
+		if score > best {
+			best = score
+			out.Page, out.Image = p, info.Image
 		}
 	}
-	return first
+	if best < 0 {
+		return nil
+	}
+	return out
+}
+
+// sitePriceFor finds the stihlusa.com price for one setup: listed under its
+// own part number, under the older part number Ace still uses for the same
+// saw and bar, or (when the site names no part number we know) under a site
+// setup whose name gives the same saw variant and bar length.
+func (w *stihlWebAnswer) sitePriceFor(c *stihlCatalog, model string, s StihlSetup, all []StihlSetup) float64 {
+	if p, ok := w.Prices[stihlNorm(s.PN)]; ok {
+		return p
+	}
+	for sku, p := range w.Prices {
+		if c.samePN(sku, s.PN) {
+			return p
+		}
+	}
+	b := barInRe.FindStringSubmatch(s.BarLen + " ")
+	if b == nil {
+		return 0
+	}
+	// only when exactly one of this saw's setups has that bar length
+	n := 0
+	for _, o := range all {
+		if ob := barInRe.FindStringSubmatch(o.BarLen + " "); ob != nil && ob[1] == b[1] {
+			n++
+		}
+	}
+	if n != 1 {
+		return 0
+	}
+	variant := variantSet(strings.TrimSpace(strings.TrimPrefix(model, c.base(model))))
+	found, hits := 0.0, 0
+	for sku, p := range w.Prices {
+		if _, known := c.items[sku]; known || c.pnAlias[sku] != "" {
+			continue // a part number we know belongs to some other setup
+		}
+		name := w.Names[sku]
+		nb := barInRe.FindStringSubmatch(name)
+		if nb == nil || nb[1] != b[1] || stihlModelKey(name) != c.base(model) {
+			continue
+		}
+		if variantSet(stihlVariant(name)) != variant {
+			continue
+		}
+		found, hits = p, hits+1
+	}
+	if hits == 1 {
+		return found
+	}
+	return 0
 }
 
 // applyStihlWeb adds the stihlusa.com photo and any promotion to a STIHL
@@ -361,25 +498,31 @@ func applyStihlWeb(res *LookupResult, m *stihlMatch) {
 		res.ImageURL = w.Image
 		res.Diagnostics = append(res.Diagnostics, "Photo from stihlusa.com")
 	}
-	promoFor := func(pn string, msrp float64) float64 {
-		if p, ok := w.Prices[stihlNorm(pn)]; ok && msrp > 0 && p > 0 && p < msrp-0.005 {
+	c := getStihl()
+	promoFor := func(s StihlSetup) float64 {
+		if p := w.sitePriceFor(c, m.model, s, res.Stihl.Setups); s.MSRP > 0 && p > 0 && p < s.MSRP-0.005 {
 			return p
 		}
 		return 0
 	}
 	for i := range res.Stihl.Setups {
 		s := &res.Stihl.Setups[i]
-		if p := promoFor(s.PN, s.MSRP); p > 0 {
+		if p := promoFor(*s); p > 0 {
 			s.Promo = p
 			res.Diagnostics = append(res.Diagnostics, fmt.Sprintf("stihlusa.com promotion: %s %s $%.2f (MSRP $%.2f)", res.Stihl.ModelName, s.Label, p, s.MSRP))
 		}
 	}
-	pn := res.Stihl.PN
-	msrp := res.Stihl.MSRP
-	if pn == "" && len(res.Stihl.Setups) > 0 {
-		pn, msrp = res.Stihl.Setups[0].PN, res.Stihl.Setups[0].MSRP
+	one := StihlSetup{PN: res.Stihl.PN, MSRP: res.Stihl.MSRP}
+	if one.PN == "" && len(res.Stihl.Setups) > 0 {
+		one = res.Stihl.Setups[0]
+	} else {
+		for _, s := range res.Stihl.Setups {
+			if c.samePN(s.PN, one.PN) {
+				one.BarLen = s.BarLen
+			}
+		}
 	}
-	if p := promoFor(pn, msrp); p > 0 {
+	if p := promoFor(one); p > 0 {
 		res.Stihl.Promo = p
 		res.SalePrice = fmtMoney2(p)
 	}
