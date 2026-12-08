@@ -944,8 +944,9 @@ AceRenderers.stihl_clearance = async (spec, W_in, H_in) => {
   const W = W_in * PPI, H = H_in * PPI;
   const small = Math.min(W_in, H_in) <= 5.6;
   const frame = signFrame(W, H);
-  const noLogo = spec.showLogo === false;
-  const logoURI = noLogo ? null : await getLogoURI();
+  // STIHL signs don't carry the Ace logo (Cody, 2026-12-08)
+  const noLogo = true;
+  const logoURI = null;
   const dates = formatSaleDates(spec.startDate, spec.endDate);
   const header = signHeader(W, H, frame, logoURI, dates, small, noLogo, elemScale(spec, "logo"));
   const footer = skuFooter(W, H, frame, spec.sku, spec.detail, spec.storeLine, spec.barcode, elemScale(spec, "footer"), qrURLFor(spec));

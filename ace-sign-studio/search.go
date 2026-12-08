@@ -48,7 +48,7 @@ type SearchAnswer struct {
 
 const (
 	searchMaxAce   = 24
-	searchMaxStihl = 12
+	searchMaxStihl = 36
 	searchBudget   = 25 * time.Second
 )
 

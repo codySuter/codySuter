@@ -63,9 +63,10 @@ function stihlFillSpec(spec, res) {
     label: stihlSetupLabel(s),
     price: s.msrp ? Number(s.msrp).toFixed(2) : "",
     sale: s.promo ? Number(s.promo).toFixed(2) : "",
+    ace: s.ace || "",
   }));
   if (!setups.length) {
-    setups.push({ on: true, label: "", price: st.msrp ? Number(st.msrp).toFixed(2) : (res.price || ""), sale: st.promo ? Number(st.promo).toFixed(2) : (res.salePrice || "") });
+    setups.push({ on: true, label: "", price: st.msrp ? Number(st.msrp).toFixed(2) : (res.price || ""), sale: st.promo ? Number(st.promo).toFixed(2) : (res.salePrice || ""), ace: /^\d{4,9}$/.test(res.sku || "") ? res.sku : "" });
   }
   // a looked-up part number picks its own setup when the model has several
   if (st.pn && (st.setups || []).length > 1) {
@@ -132,7 +133,8 @@ function stihlInfoBox(x, y, w, h, title, text, field) {
     wrapped = groups.map((g) => {
       const out = [];
       for (const l of g) {
-        const fit = balancedLines(l, "RobotoMedium", size, colW, 3);
+        // one line per bar or chain (shrunk to fit) reads better than a wrap
+        const fit = balancedLines(l, "RobotoMedium", size, colW, 1);
         for (const wl of fit.lines) out.push({ text: wl, size: Math.min(size, fit.size) });
       }
       return out;
@@ -157,10 +159,31 @@ function stihlInfoBox(x, y, w, h, title, text, field) {
 /* The price table: one big price for a single setup, else a row per setup
    (label left, price right; a promo shows its sale price in red with the
    regular price struck through). */
+const STIHL_SKU_RE = /^\d{4,9}$/;
+
+/* An Ace SKU with its Code 128 barcode for the register, centred on cx.
+   Returns { markup, h }; nothing when there's no room to scan it. */
+function stihlSkuBarcode(cx, y, sku, maxW, maxH) {
+  if (!STIHL_SKU_RE.test(String(sku || "")) || typeof code128Rects !== "function") return { markup: "", h: 0 };
+  const ts = Math.max(7, Math.min(maxH * 0.26, 13));
+  const barsH = Math.min(maxH - ts * 1.25, 44);
+  const bw = Math.min(maxW, 190);
+  if (barsH < 9 || bw < 70) {
+    // too small to scan: the number alone
+    return { markup: svgText(cx, y + ts * 0.9, `SKU ${sku}`, "RobotoMedium", ts, GRAY11, { field: "setups" }), h: ts * 1.2 };
+  }
+  const bc = code128Rects(String(sku), cx - bw / 2, y, bw, barsH, INK);
+  if (!bc) return { markup: "", h: 0 };
+  let m = bc.rects;
+  m += svgText(cx, y + barsH + ts * 1.05, `SKU ${sku}`, "RobotoMedium", ts, GRAY11, { letterSpacing: (ts * 0.12).toFixed(2), field: "setups" });
+  return { markup: m, h: barsH + ts * 1.3 };
+}
+
 function stihlPriceTable(x, top, w, h, setups) {
   const rows = setups.filter((s) => s.on !== false && (s.price || s.sale));
   if (!rows.length) return "";
   const anySale = rows.some((r) => parseFloat(r.sale) > 0 && parseFloat(r.sale) < parseFloat(r.price || Infinity));
+  const anySku = rows.some((r) => STIHL_SKU_RE.test(String(r.ace || "")));
   let m = "";
   let y = top;
   if (anySale) {
@@ -179,31 +202,45 @@ function stihlPriceTable(x, top, w, h, setups) {
       m += svgText(x + w / 2, y + ls * 0.9, r.label, "RobotoBold", ls, INK, { field: "setups" });
       y += labelSize * 1.3;
     }
+    const skuH = STIHL_SKU_RE.test(String(r.ace || "")) ? Math.min(availH * 0.22, 52) : 0;
     const regSize = sale ? Math.max(9, Math.min(availH * 0.11, w * 0.07)) : 0;
-    const blockH = Math.max(20, top + h - y - (sale ? regSize * 1.6 : 0));
+    const blockH = Math.max(20, top + h - y - (sale ? regSize * 1.6 : 0) - skuH);
     const blk = priceBlockMarkup(x + w / 2, y, sale ? r.sale : r.price, blockH, w, { field: "setups" });
     m += blk.markup;
+    let by = y + blk.h;
     if (sale) {
       const reg = `REG. ${stihlMoney(r.price)}`;
-      m += svgText(x + w / 2, y + blk.h + regSize * 1.25, reg, "RobotoBold", Math.min(regSize, fitTextSize(reg, "RobotoBold", regSize, w)), GRAY11, { field: "setups" });
+      m += svgText(x + w / 2, by + regSize * 1.25, reg, "RobotoBold", Math.min(regSize, fitTextSize(reg, "RobotoBold", regSize, w)), GRAY11, { field: "setups" });
+      by += regSize * 1.6;
     }
+    if (skuH) m += stihlSkuBarcode(x + w / 2, by + 4, r.ace, w * 0.6, skuH - 4).markup;
     return m;
   }
   const rowH = availH / rows.length;
   const size = Math.max(9, Math.min(rowH * 0.62, w * 0.11));
   const priceW = textWidth("$0000.00", "RobotoBlack", size);
-  const labelW = Math.max(20, w - priceW - size * 0.6);
+  // the barcode column sits between the label and the price
+  const bcW = anySku ? Math.min(w * 0.26, 160, Math.max(80, rowH * 2.4)) : 0;
+  const gap = size * 0.4;
+  const labelW = Math.max(20, w - priceW - size * 0.6 - (bcW ? bcW + gap : 0));
   rows.forEach((r, i) => {
     const cy = y + rowH * i + rowH / 2;
     const sale = parseFloat(r.sale) > 0 && parseFloat(r.sale) < parseFloat(r.price || Infinity);
     if (i > 0) m += `<line x1="${x.toFixed(2)}" y1="${(y + rowH * i).toFixed(2)}" x2="${(x + w).toFixed(2)}" y2="${(y + rowH * i).toFixed(2)}" stroke="${GRAY5}" stroke-width="1"/>`;
     const lab = r.label || "";
-    const fit = balancedLines(lab, "RobotoBold", size * 0.72, labelW, 2);
+    // one line when it fits nearly full size ("18\" bar"), else two
+    const one = balancedLines(lab, "RobotoBold", size * 0.72, labelW, 1);
+    const fit = one.size >= size * 0.72 * 0.8 ? one : balancedLines(lab, "RobotoBold", size * 0.72, labelW, 2);
     const lh = fit.size * 1.12;
     let ly = cy - (fit.lines.length * lh) / 2 + fit.size * 0.8;
     for (const line of fit.lines) {
       m += svgText(x, ly, line, "RobotoBold", fit.size, INK, { anchor: "start", field: "setups" });
       ly += lh;
+    }
+    if (bcW && STIHL_SKU_RE.test(String(r.ace || ""))) {
+      const bh = Math.min(rowH * 0.8, 60);
+      const bc = stihlSkuBarcode(x + labelW + gap + bcW / 2, cy - bh / 2, r.ace, bcW, bh);
+      m += bc.markup;
     }
     const price = stihlMoney(sale ? r.sale : r.price);
     const ps = Math.min(size, fitTextSize(price, "RobotoBlack", size, priceW + size * 0.4));
@@ -225,8 +262,9 @@ AceRenderers.stihl_product = async (spec, W_in, H_in) => {
   const W = W_in * PPI, H = H_in * PPI;
   const small = Math.min(W_in, H_in) <= 5.6;
   const frame = signFrame(W, H);
-  const noLogo = spec.showLogo === false;
-  const logoURI = noLogo ? null : await getLogoURI();
+  // STIHL signs carry the STIHL band, not the Ace logo (Cody, 2026-12-08)
+  const noLogo = true;
+  const logoURI = null;
   const dates = formatSaleDates(spec.startDate, spec.endDate);
   const header = signHeader(W, H, frame, logoURI, dates, small, noLogo, elemScale(spec, "logo"));
   const footer = skuFooter(W, H, frame, spec.sku, "", spec.storeLine, spec.barcode, elemScale(spec, "footer"), qrURLFor(spec));
@@ -357,11 +395,16 @@ function buildStihlSetupsEditor(host, onChange) {
       sale.title = "Promo price — leave blank when there is no promotion";
       sale.oninput = () => { s.sale = sale.value; onChange(); };
       sw.appendChild(sale);
+      const ace = inputEl("text", s.ace || "", "Ace SKU");
+      ace.className = "f-input stihl-ace";
+      ace.inputMode = "numeric";
+      ace.title = "Ace SKU for this setup: printed with a barcode next to its price";
+      ace.oninput = () => { s.ace = ace.value.trim(); onChange(); };
       const del = el("button", "q-btn", "✕");
       del.type = "button";
       del.title = "Remove this price";
       del.onclick = () => { App.spec.setups.splice(i, 1); if (!App.spec.setups.length) App.spec.setups.push({ on: true, label: "", price: "", sale: "" }); render(); onChange(); };
-      row.appendChild(cb); row.appendChild(lab); row.appendChild(pw); row.appendChild(sw); row.appendChild(del);
+      row.appendChild(cb); row.appendChild(lab); row.appendChild(pw); row.appendChild(sw); row.appendChild(ace); row.appendChild(del);
       list.appendChild(row);
     });
     add.disabled = App.spec.setups.length >= STIHL_MAX_SETUPS;
@@ -371,7 +414,7 @@ function buildStihlSetupsEditor(host, onChange) {
   add.onclick = () => { App.spec.setups.push({ on: true, label: "", price: "", sale: "" }); render(); onChange(); };
   render();
   box.appendChild(add);
-  box.appendChild(el("div", "f-help", "Fills in from the lookup: one price per setup (bar length, kit). Untick a row to leave it off. A promo price shows in red with the regular price crossed out."));
+  box.appendChild(el("div", "f-help", "Fills in from the lookup: one price per setup (bar length, kit), each with its own Ace SKU and barcode for the register. Untick a row to leave it off. A promo price shows in red with the regular price crossed out."));
   host.appendChild(box);
 }
 
@@ -451,8 +494,10 @@ function stihlApplyPriceResult(q, res) {
   const before = JSON.stringify(q.spec.setups || []);
   const rows = Array.isArray(q.spec.setups) ? q.spec.setups : [];
   for (const r of rows) {
-    const f = fresh.find((x) => x.label === r.label) || (rows.length === 1 && fresh.length === 1 ? fresh[0] : null);
-    if (f) { r.price = f.price; r.sale = f.sale; }
+    // the Ace SKU names a setup exactly; older signs match by label
+    const f = (r.ace && fresh.find((x) => x.ace === r.ace)) || fresh.find((x) => x.label === r.label) ||
+      (rows.length === 1 && fresh.length === 1 ? fresh[0] : null);
+    if (f) { r.price = f.price; r.sale = f.sale; if (!r.ace && f.ace) r.ace = f.ace; }
   }
   if (res.imageUrl && q.spec.image && !q.spec._customImage) q.spec.image = res.imageUrl;
   if (res.productUrl) q.spec.productUrl = res.productUrl;

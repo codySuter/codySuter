@@ -64,6 +64,7 @@ type stihlConfig struct {
 	Chain    string  `json:"chain"`
 	ChainPn  string  `json:"chainPn"`
 	Src      string  `json:"src"`
+	Ace      string  `json:"-"` // Ace SKU from the SKU list when the price file's part has none
 }
 
 type stihlModel struct {
@@ -87,6 +88,9 @@ type stihlCatalogFile struct {
 	Groups     []stihlGroup          `json:"groups"`
 	BarModels  map[string][]string   `json:"barModels"`
 	BarLoops   map[string][]string   `json:"barLoops"`
+	// machines on Ace's SKU list under an older part number than the
+	// price file's: [STIHL part, Ace SKU, Ace name, status]
+	AceMachines [][]string `json:"aceMachines"`
 }
 
 type stihlCatalog struct {
@@ -100,6 +104,8 @@ type stihlCatalog struct {
 	groups            []stihlGroup
 	barModels         map[string][]string
 	barLoops          map[string][]string
+	baseOf            map[string]string   // "MS 251 C-BE" -> "MS 251"
+	variantsOf        map[string][]string // "MS 251" -> ["MS 251", "MS 251 C-BE"]
 }
 
 var (
@@ -187,7 +193,269 @@ func newStihlCatalog(f *stihlCatalogFile) *stihlCatalog {
 		}
 		c.add(it)
 	}
+	c.splitVariants()
+	c.fillAceSkus(f.AceMachines)
 	return c
+}
+
+var barInRe = regexp.MustCompile(`(\d{2})\s?(?:in\.|")`)
+
+func variantSet(v string) string {
+	f := strings.Fields(v)
+	sort.Strings(f)
+	return strings.Join(f, " ")
+}
+
+// fillAceSkus gives a setup the Ace SKU Ace stocks it under when the price
+// file's (newer) part number has none on the SKU list: same saw, same
+// variant, same bar length, and only when exactly one active Ace item fits.
+func (c *stihlCatalog) fillAceSkus(list [][]string) {
+	type cand struct{ ace, model, variant, bar string }
+	var cands []cand
+	for _, r := range list {
+		if len(r) < 4 || r[1] == "" {
+			continue
+		}
+		name := r[2]
+		low := strings.ToLower(name)
+		if strings.Contains(low, "kit") || strings.Contains(low, "powerhead") {
+			continue
+		}
+		mk := stihlModelKey(strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(name, "STIHL "), "Farm Boss ")))
+		if mk == "" {
+			if m := stihlModelLooseRe.FindStringSubmatch(name); m != nil {
+				mk = strings.ToUpper(m[1]) + " " + m[2]
+			}
+		}
+		b := barInRe.FindStringSubmatch(name)
+		if mk == "" || b == nil {
+			continue
+		}
+		cands = append(cands, cand{aceSkuNorm(r[1]), mk, variantSet(stihlVariant(name)), b[1]})
+	}
+	for key, md := range c.models {
+		base := c.base(key)
+		v := variantSet(strings.TrimSpace(strings.TrimPrefix(key, base)))
+		for i, cf := range md.Configs {
+			if it, ok := c.items[stihlNorm(cf.PN)]; ok && it.Ace != "" {
+				continue
+			}
+			b := barInRe.FindStringSubmatch(cf.BarLen + " ")
+			if b == nil {
+				continue
+			}
+			found := ""
+			n := 0
+			for _, cd := range cands {
+				if cd.model == base && cd.variant == v && cd.bar == b[1] {
+					if cd.ace != found {
+						n++
+					}
+					found = cd.ace
+				}
+			}
+			if n == 1 {
+				md.Configs[i].Ace = found
+			}
+		}
+		c.models[key] = md
+	}
+}
+
+/* ---------- one model per saw ----------
+
+The dealer manual groups a model line together ("MS 251" holds the MS 251
+and the MS 251 C-BE; "MS 194" holds the T and C-E saws). Those are
+different saws with their own Ace SKUs, so each variant becomes its own
+model here and gets its own sign (Cody, 2026-12-08). Kits of one tool
+("SET", with battery and charger) stay on the tool's sign. */
+
+var variantTokRe = regexp.MustCompile(`^[A-Z]{1,3}(?:-[A-Z]{1,3})*$`)
+
+// stihlVariant reads the variant code out of a price-file description:
+// "MS 251 C-BE Z Chainsaw" -> "C-BE", "MS 194 T-Z ..." -> "T",
+// "MS 462 C-M RZ ..." -> "C-M R", "MS 251-Z ..." -> "", "FSA 80 R SET ..." -> "R".
+func stihlVariant(desc string) string {
+	m := stihlModelLooseRe.FindStringSubmatchIndex(desc)
+	if m == nil {
+		return ""
+	}
+	rest := strings.ToUpper(desc[m[1]:])
+	rest = strings.TrimLeft(rest, "0123456789.") // "FSA 80.0 R" decimal
+	rest = strings.ReplaceAll(rest, ",", " ")
+	var out []string
+	for _, tok := range strings.Fields(strings.TrimLeft(rest, " -")) {
+		switch {
+		case tok == "Z" || tok == "(USA)" || tok == "(US)":
+			continue
+		case tok == "RZ":
+			out = append(out, "R")
+			continue
+		case strings.HasSuffix(tok, "-RZ"):
+			out = append(out, strings.TrimSuffix(tok, "-RZ"), "R")
+			continue
+		case strings.HasSuffix(tok, "-Z"):
+			tok = strings.TrimSuffix(tok, "-Z")
+		}
+		if tok == "SET" || tok == "PLUS" || !variantTokRe.MatchString(tok) {
+			break
+		}
+		out = append(out, tok)
+	}
+	return strings.Join(out, " ")
+}
+
+func (c *stihlCatalog) splitVariants() {
+	c.baseOf = map[string]string{}
+	c.variantsOf = map[string][]string{}
+	split := map[string]stihlModel{}
+	for k, md := range c.models {
+		groups := map[string][]stihlConfig{}
+		var order []string
+		for _, cf := range md.Configs {
+			v := ""
+			if it, ok := c.items[stihlNorm(cf.PN)]; ok {
+				v = stihlVariant(it.Desc)
+			}
+			if _, seen := groups[v]; !seen {
+				order = append(order, v)
+			}
+			groups[v] = append(groups[v], cf)
+		}
+		if len(order) <= 1 && (len(order) == 0 || order[0] == "") {
+			split[k] = md
+			c.baseOf[k] = k
+			c.variantsOf[k] = []string{k}
+			continue
+		}
+		sort.Strings(order) // the plain saw ("") first
+		for _, v := range order {
+			key := strings.TrimSpace(k + " " + v)
+			nm := md
+			nm.Configs = nil
+			for _, cf := range groups[v] {
+				// the label no longer needs the variant: "C-BE 18\"" -> "18\"",
+				// "C-M RZ 3/8 in. R STIHL M-Troni Chain" -> "20\""
+				if v != "" {
+					cf.Label = variantLabel(cf, v)
+				}
+				nm.Configs = append(nm.Configs, cf)
+			}
+			dedupeLabels(nm.Configs)
+			// the manual's name may belong to another variant of the line
+			if v != "" && !strings.Contains(strings.ToUpper(md.Name), " "+v) {
+				nm.Name = key
+			} else if v == "" && md.Name != k && !strings.HasPrefix(strings.ToUpper(md.Name), k+" ") {
+				nm.Name = k
+			} else if v == "" {
+				// "MS 194 C-E" named the line; the plain saw is just "MS 194"
+				rest := strings.TrimSpace(strings.TrimPrefix(md.Name, k))
+				if rest != "" && variantTokRe.MatchString(strings.Fields(rest)[0]) {
+					nm.Name = k
+				}
+			}
+			split[key] = nm
+			c.baseOf[key] = k
+			c.variantsOf[k] = append(c.variantsOf[k], key)
+		}
+	}
+	c.models = split
+}
+
+func variantLabel(cf stihlConfig, v string) string {
+	drop := map[string]bool{"Z": true, "RZ": true}
+	for _, t := range strings.Fields(v) {
+		drop[t] = true
+	}
+	f := strings.Fields(cf.Label)
+	for len(f) > 0 && (drop[strings.ToUpper(f[0])] || drop[strings.TrimSuffix(strings.ToUpper(f[0]), "-Z")]) {
+		f = f[1:]
+	}
+	l := strings.Join(f, " ")
+	if cf.BarLen != "" && !strings.Contains(l, "\"") {
+		return cf.BarLen
+	}
+	if l == "" {
+		return "Standard"
+	}
+	return l
+}
+
+// two setups with the same label (same bar length, different chain) say
+// which chain they come with: "14\" 61PMM3", "14\" 63PM3"
+func dedupeLabels(cfs []stihlConfig) {
+	n := map[string]int{}
+	for _, cf := range cfs {
+		n[cf.Label]++
+	}
+	for i, cf := range cfs {
+		if n[cf.Label] > 1 && cf.Chain != "" {
+			f := strings.Fields(cf.Chain) // "61 PMM3 55": type then loop count
+			if len(f) > 1 {
+				f = f[:len(f)-1]
+			}
+			cfs[i].Label = cf.Label + " " + strings.Join(f, "")
+		}
+	}
+}
+
+// base is the manual's model line for a (variant) model key: accessory
+// tables, the bar guide and stihlusa.com pages are listed by the line.
+func (c *stihlCatalog) base(model string) string {
+	if b, ok := c.baseOf[model]; ok {
+		return b
+	}
+	return model
+}
+
+// modelFor picks the model a query or description names, variant included
+// ("ms251cbe", "MS 251 C-BE" -> "MS 251 C-BE"; "MS 251" -> "MS 251").
+var glued = regexp.MustCompile(`(?i)^(\s*(?:stihl\s+)?[A-Z]{2,3}\s*-?\d{2,4})([A-Z][A-Z-]*)\s*$`)
+
+// unglue "ms251cbe" -> "ms251 cbe" so the model and variant read apart
+func unglueModel(s string) string {
+	return glued.ReplaceAllString(s, "$1 $2")
+}
+
+func (c *stihlCatalog) modelFor(s string) string {
+	s = unglueModel(s)
+	k := stihlModelKey(s)
+	if k == "" {
+		if m := stihlModelLooseRe.FindStringSubmatch(s); m != nil {
+			k = strings.ToUpper(m[1]) + " " + m[2]
+		}
+	}
+	vs := c.variantsOf[k]
+	if len(vs) == 0 {
+		return ""
+	}
+	if len(vs) == 1 {
+		return vs[0]
+	}
+	if v := stihlVariant(s); v != "" {
+		if _, ok := c.models[k+" "+v]; ok {
+			return k + " " + v
+		}
+	}
+	// typed without hyphens or spaces: "ms 251 cbe"
+	m := stihlModelLooseRe.FindStringSubmatchIndex(s)
+	compact := func(x string) string {
+		return strings.NewReplacer("-", "", " ", "", ".", "").Replace(strings.ToUpper(x))
+	}
+	if m != nil {
+		rest := compact(strings.TrimLeft(s[m[1]:], "0123456789."))
+		best := ""
+		for _, full := range vs {
+			v := compact(strings.TrimPrefix(full, k))
+			if v != "" && strings.HasPrefix(rest, v) && len(v) > len(compact(strings.TrimPrefix(best, k))) {
+				best = full
+			}
+		}
+		if best != "" {
+			return best
+		}
+	}
+	return vs[0]
 }
 
 func (c *stihlCatalog) add(it *stihlItem) {
@@ -342,8 +610,8 @@ func (c *stihlCatalog) match(q string) *stihlMatch {
 		return nil // an ordinary Ace SKU — not ours
 	}
 	// a model name
-	if k := stihlModelKey(q); k != "" {
-		if _, ok := c.models[k]; ok {
+	if stihlModelKey(unglueModel(q)) != "" {
+		if k := c.modelFor(q); k != "" {
 			return &stihlMatch{model: k, how: "STIHL model " + k}
 		}
 	}
@@ -352,10 +620,16 @@ func (c *stihlCatalog) match(q string) *stihlMatch {
 
 func (c *stihlCatalog) withModel(m *stihlMatch) *stihlMatch {
 	if m.item != nil && isMachineCat(m.item.Cat) {
-		if k := stihlModelKey(m.item.Desc); k != "" {
-			if _, ok := c.models[k]; ok {
-				m.model = k
+		// the variant's own model: its configs list this part number
+		for _, k := range c.variantsOf[stihlModelKey(m.item.Desc)] {
+			for _, cf := range c.models[k].Configs {
+				if stihlNorm(cf.PN) == stihlNorm(m.item.PN) {
+					m.model = k
+				}
 			}
+		}
+		if m.model == "" {
+			m.model = c.modelFor(m.item.Desc)
 		}
 		// a machine the manual lists under a different model line
 		if m.model == "" {
@@ -443,8 +717,11 @@ func (c *stihlCatalog) info(m *stihlMatch) *StihlInfo {
 		inf.Includes = md.Includes
 		for _, cf := range md.Configs {
 			s := StihlSetup{PN: cf.PN, Label: cf.Label, MSRP: cf.MSRP, BarLen: cf.BarLen, FromBook: cf.Src == "manual"}
+			s.Ace = cf.Ace
 			if it, ok := c.items[stihlNorm(cf.PN)]; ok {
-				s.Ace = it.Ace
+				if it.Ace != "" {
+					s.Ace = it.Ace
+				}
 				if it.MSRP > 0 { // an imported price file moves setup prices too
 					s.MSRP, s.FromBook = it.MSRP, false
 				}
@@ -462,7 +739,7 @@ func (c *stihlCatalog) info(m *stihlMatch) *StihlInfo {
 		// accessories listed for this model
 		seen := map[string]bool{}
 		for _, g := range c.groups {
-			if !containsStr(g.Models, m.model) {
+			if !containsStr(g.Models, c.base(m.model)) {
 				continue
 			}
 			for _, pn := range g.Items {
@@ -485,7 +762,7 @@ func (c *stihlCatalog) info(m *stihlMatch) *StihlInfo {
 		}
 		var bars []string
 		for b, ms := range c.barModels {
-			if containsStr(ms, m.model) && !std[stihlNorm(b)] {
+			if containsStr(ms, c.base(m.model)) && !std[stihlNorm(b)] {
 				bars = append(bars, b)
 			}
 		}
