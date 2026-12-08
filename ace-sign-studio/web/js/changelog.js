@@ -9,7 +9,7 @@
 
 const CHANGELOG = [
   {
-    version: "4.7.0",
+    version: "4.8.0",
     date: "December 2026",
     notes: [
       "The QR code on STIHL signs now opens the item's page on stihlusa.com (items stihlusa.com doesn't list still open acehardware.com).",
