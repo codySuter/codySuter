@@ -9,6 +9,13 @@
 
 const CHANGELOG = [
   {
+    version: "5.0.1",
+    date: "December 2026",
+    notes: [
+      "STIHL promos now show on the MS 271 and other saws that stihlusa.com lists twice (a regular-chain and a Hexa-chain version): the sign uses the price of the saw Ace stocks, which is the one on sale.",
+    ],
+  },
+  {
     version: "5.0.0",
     date: "December 2026",
     notes: [

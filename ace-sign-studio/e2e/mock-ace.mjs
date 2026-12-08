@@ -123,14 +123,19 @@ export function startMockAce() {
     }
     if (path === "/en/p/chainsaws-ms-271-gasoline-chainsaw-1027150") {
       const base = `http://127.0.0.1:${server.address().port}`;
-      // Shaped like the real site: the page lists the part number Ace still
-      // uses for the 20" saw (0682), not the price file's newer one (0860),
-      // and prices only that default bar length: $489.99 against $539.99
-      // ($50 off). The 18" gets the same $50 off: $479.99 against $529.99.
+      // The real page's shape (read 2026-12-08): one ProductModel per saw,
+      // with sku. Ace's part numbers (0681 18", 0682 20") are on promo; the
+      // price file's newer Hexa-chain ones (0841, 0860) are at full price.
+      const pm = (name, sku, price) => ({ "@type": "ProductModel", name, sku, offers: { "@type": "Offer", price, priceCurrency: "USD" } });
       const ld = {
-        "@context": "https://schema.org", "@type": "Product", name: "MS 271 Gasoline Chainsaw", image: [`${base}/img/stihl-ms271.png`],
-        sku: "11412000682US",
-        offers: [{ "@type": "Offer", price: "539.99" }, { "@type": "Offer", price: "489.99" }],
+        "@context": "https://schema.org/", "@type": "Product", name: "MS 271 Gasoline Chainsaw", image: `${base}/img/stihl-ms271.png`,
+        offers: { "@type": "AggregateOffer", lowPrice: "479.99", highPrice: "539.99", offerCount: "4" },
+        model: [
+          pm('MS 271 FARMBOSS 20" | 23 RM3 81', "11412000682US", "489.99"),
+          pm('MS 271 FARMBOSS 18" | 23 RM3 74', "11412000681US", "479.99"),
+          pm('MS 271 FARMBOSS 18" | RH3 HEXA Chain', "11412000841US", "529.99"),
+          pm('MS 271 FARMBOSS 20" Bar | RH3 HEXA Chain', "11412000860US", "539.99"),
+        ],
       };
       res.writeHead(200, { "Content-Type": "text/html" }).end(
         `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body>MS 271</body></html>`

@@ -31,7 +31,7 @@ import (
 var webFS embed.FS
 
 // appVersion is overridden at build time via -ldflags "-X main.appVersion=…".
-var appVersion = "5.0.0"
+var appVersion = "5.0.1"
 
 var (
 	heartbeatMu   sync.Mutex
