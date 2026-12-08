@@ -123,18 +123,14 @@ export function startMockAce() {
     }
     if (path === "/en/p/chainsaws-ms-271-gasoline-chainsaw-1027150") {
       const base = `http://127.0.0.1:${server.address().port}`;
-      // Shaped like the real site: the page lists the part numbers Ace still
-      // uses (0682 = 20", 0681 = 18"), not the price file's newer ones (0860,
-      // 0841). Both bar lengths are on a STIHL promotion: 18" $479.99 against
-      // $529.99 MSRP, 20" $489.99 against $539.99 (offers list the regular
-      // and the sale price; the lower one is the promotion).
+      // Shaped like the real site: the page lists the part number Ace still
+      // uses for the 20" saw (0682), not the price file's newer one (0860),
+      // and prices only that default bar length: $489.99 against $539.99
+      // ($50 off). The 18" gets the same $50 off: $479.99 against $529.99.
       const ld = {
         "@context": "https://schema.org", "@type": "Product", name: "MS 271 Gasoline Chainsaw", image: [`${base}/img/stihl-ms271.png`],
         sku: "11412000682US",
         offers: [{ "@type": "Offer", price: "539.99" }, { "@type": "Offer", price: "489.99" }],
-        hasVariant: [
-          { "@type": "Product", name: 'MS 271 FARM BOSS 18"', sku: "11412000681US", offers: { "@type": "AggregateOffer", lowPrice: "479.99", highPrice: "529.99" } },
-        ],
       };
       res.writeHead(200, { "Content-Type": "text/html" }).end(
         `<html><head><script type="application/ld+json">${JSON.stringify(ld)}</script></head><body>MS 271</body></html>`

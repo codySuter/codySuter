@@ -186,3 +186,35 @@ func TestStihlSitePriceUnderOlderPartNumber(t *testing.T) {
 		t.Errorf("20\" site price = %v, want 489.99 (%+v)", p, info.Models)
 	}
 }
+
+// stihlusa.com prices only its default bar length; the saw's other bar
+// lengths get the same dollar amount off (Cody, 2026-12-08), unless the
+// site prices another bar length without that discount.
+func TestStihlPromoSameDollarsOff(t *testing.T) {
+	c := getStihl()
+	m := c.match("MS 271")
+	if m == nil {
+		t.Fatal("no MS 271")
+	}
+	run := func(prices map[string]float64) []StihlSetup {
+		res := &LookupResult{Stihl: &StihlInfo{ModelName: "MS 271", Setups: []StihlSetup{
+			{PN: "1141 200 0841 US", Label: `18"`, BarLen: `18"`, MSRP: 529.99},
+			{PN: "1141 200 0860 US", Label: `20"`, BarLen: `20"`, MSRP: 539.99},
+		}}}
+		w := &stihlWebAnswer{Prices: prices, Names: map[string]string{}}
+		applyStihlWebAnswer(res, m, w)
+		return res.Stihl.Setups
+	}
+	s := run(map[string]float64{"11412000682": 489.99})
+	if s[1].Promo != 489.99 || s[0].Promo != 479.99 {
+		t.Errorf("same $ off: got %v / %v", s[0].Promo, s[1].Promo)
+	}
+	s = run(map[string]float64{"11412000682": 489.99, "11412000681": 529.99})
+	if s[0].Promo != 0 {
+		t.Errorf("18\" priced at MSRP on the site must stay at MSRP, got %v", s[0].Promo)
+	}
+	s = run(map[string]float64{"11412000682": 539.99})
+	if s[0].Promo != 0 || s[1].Promo != 0 {
+		t.Errorf("no promo on the site, got %v / %v", s[0].Promo, s[1].Promo)
+	}
+}

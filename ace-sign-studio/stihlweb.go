@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -493,6 +494,10 @@ func applyStihlWeb(res *LookupResult, m *stihlMatch) {
 	if w == nil {
 		return
 	}
+	applyStihlWebAnswer(res, m, w)
+}
+
+func applyStihlWebAnswer(res *LookupResult, m *stihlMatch, w *stihlWebAnswer) {
 	res.Stihl.PageURL = w.Page
 	if w.Image != "" {
 		res.ImageURL = w.Image
@@ -505,11 +510,38 @@ func applyStihlWeb(res *LookupResult, m *stihlMatch) {
 		}
 		return 0
 	}
+	// stihlusa.com often shows a price only for the bar length it selects by
+	// default. When the setups it does price agree on one dollar amount off,
+	// the setups it shows no price for get the same amount off (Cody,
+	// 2026-12-08).
+	off, offOK, seen := 0.0, true, false
+	var unpriced []int
 	for i := range res.Stihl.Setups {
 		s := &res.Stihl.Setups[i]
+		site := w.sitePriceFor(c, m.model, *s, res.Stihl.Setups)
+		if site <= 0 {
+			unpriced = append(unpriced, i)
+			continue
+		}
+		d := 0.0
 		if p := promoFor(*s); p > 0 {
 			s.Promo = p
+			d = s.MSRP - p
 			res.Diagnostics = append(res.Diagnostics, fmt.Sprintf("stihlusa.com promotion: %s %s $%.2f (MSRP $%.2f)", res.Stihl.ModelName, s.Label, p, s.MSRP))
+		}
+		if !seen {
+			off, seen = d, true
+		} else if math.Abs(d-off) > 0.005 {
+			offOK = false // the site prices the bar lengths differently
+		}
+	}
+	if offOK && off > 0 && len(unpriced) < len(res.Stihl.Setups) {
+		for _, i := range unpriced {
+			s := &res.Stihl.Setups[i]
+			if s.MSRP-off > 0 {
+				s.Promo = math.Round((s.MSRP-off)*100) / 100
+				res.Diagnostics = append(res.Diagnostics, fmt.Sprintf("stihlusa.com shows no price for %s %s: same $%.2f off as the other bar length → $%.2f", res.Stihl.ModelName, s.Label, off, s.Promo))
+			}
 		}
 	}
 	one := StihlSetup{PN: res.Stihl.PN, MSRP: res.Stihl.MSRP}
@@ -522,7 +554,15 @@ func applyStihlWeb(res *LookupResult, m *stihlMatch) {
 			}
 		}
 	}
-	if p := promoFor(one); p > 0 {
+	p := promoFor(one)
+	if p == 0 {
+		for _, s := range res.Stihl.Setups {
+			if s.Promo > 0 && c.samePN(s.PN, one.PN) {
+				p = s.Promo
+			}
+		}
+	}
+	if p > 0 {
 		res.Stihl.Promo = p
 		res.SalePrice = fmtMoney2(p)
 	}

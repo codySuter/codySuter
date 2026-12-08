@@ -13,6 +13,7 @@ const CHANGELOG = [
     date: "December 2026",
     notes: [
       "STIHL promotions from stihlusa.com now show on saws with more than one bar length, like the MS 271. stihlusa.com lists those saws under older part numbers, and the app now matches them to the right bar length.",
+      "When stihlusa.com only shows the promo price for a saw's default bar length, the other bar lengths get the same dollar amount off.",
       "The Bar & Chain box on STIHL signs has a new table layout: one text size, the bar or chain and its price in bold, and the Ace SKU and STIHL # in their own columns.",
       "Small STIHL signs (5×3, 6×4, 7×5, magnet sleeves) keep the Bar & Chain box and give it more room.",
       "Promo prices on STIHL signs no longer touch the row lines or the STIHL PROMO tag.",

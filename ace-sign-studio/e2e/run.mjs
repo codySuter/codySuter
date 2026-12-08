@@ -721,7 +721,7 @@ async function run() {
     await page.waitForFunction(() => Array.isArray(App.spec.setups) && App.spec.setups.length === 2 && !!App.spec.barChain, null, { timeout: 20000 });
     const st = await page.evaluate(() => App.spec);
     ok("a model lookup fills one price per bar length at STIHL MSRP", st.setups[0].label === '18" bar' && st.setups[0].price === "529.99" && st.setups[1].price === "539.99", JSON.stringify(st.setups));
-    ok("stihlusa.com promotions fill in for every bar length, even under Ace's older part numbers", st.setups[0].sale === "479.99" && st.setups[1].sale === "489.99", JSON.stringify(st.setups));
+    ok("the stihlusa.com promotion (shown for the 20\" under Ace's older part number) fills in, and the 18\" gets the same $ off", st.setups[0].sale === "479.99" && st.setups[1].sale === "489.99", JSON.stringify(st.setups));
     ok("the photo comes from stihlusa.com", /stihl-ms271/.test(st.image || ""), st.image);
     ok("bar & chain fill in with their own prices", /18" bar · \$58\.99/.test(st.barChain) && /23 RM3 74 chain · \$36\.99/.test(st.barChain), st.barChain);
     ok("each bar and chain shows its Ace SKU and STIHL part number", /bar · \$58\.99 · SKU 7027332 · MFG 3003 812 3317/.test(st.barChain) && /chain · \$36\.99 · SKU 7019556 · MFG 3695 005 0074/.test(st.barChain), st.barChain);
