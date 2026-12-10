@@ -351,7 +351,8 @@ function focusExtraCard(i) {
    size and every layout/style choice, without SKU, name, prices or the
    product photo. Applying one keeps the product already in the editor. */
 const PRODUCT_KEYS = ["sku", "name", "detail", "price", "regPrice", "savings", "percent", "qty", "category",
-  "image", "_customImage", "productUrl", "lookedUpAt", "startDate", "endDate", "_scaleSku", "_savingsManual"];
+  "image", "_customImage", "productUrl", "lookedUpAt", "startDate", "endDate", "_scaleSku", "_savingsManual",
+  "spend", "buyItems", "getItems", "itemPrice"];
 
 function layoutOf(spec) {
   const out = JSON.parse(JSON.stringify(spec || {}));

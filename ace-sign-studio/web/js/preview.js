@@ -558,6 +558,15 @@ function attachPreviewDrag(holder) {
       openInlineEdit(tx);
     });
   }
+  // 6.0: the fixed printed words (SALE, BUY ONE…) retype the same way
+  for (const tx of svg.querySelectorAll("text[data-word]:not([data-field])")) {
+    tx.style.cursor = "text";
+    tx.addEventListener("click", (e) => {
+      if (_swallowClick) { _swallowClick = false; return; }
+      e.stopPropagation();
+      openWordEdit(tx);
+    });
+  }
   if (t.id === "multi") attachProductDrag(svg);
   attachExtrasDrag(svg);
   for (const g of svg.querySelectorAll("g[data-elem]")) {

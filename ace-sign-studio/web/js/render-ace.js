@@ -53,6 +53,17 @@ function elemScale(spec, key) {
   return isNaN(v) ? 1 : Math.min(SCALE_MAX, Math.max(SCALE_MIN, v));
 }
 
+/* ---------- retypable printed words (6.0) ----------
+   The big fixed words a premade sign prints (SALE, BUY ONE, THIS UNIT
+   ONLY…) can be retyped per sign: spec.words = {key: "MY WORD"}. A
+   missing or blank entry prints the original word. SIGN_WORDS (in
+   signtypes.js) lists each type's keys for the editor; renderers tag the
+   text with data-word so a click on the preview edits it. */
+function wd(spec, key, def) {
+  const v = spec && spec.words ? spec.words[key] : null;
+  return v != null && String(v).trim() ? String(v).trim() : def;
+}
+
 /* ---------- low-level svg builders ---------- */
 
 function svgText(x, y, text, family, size, fill, opts) {
@@ -73,7 +84,7 @@ function svgText(x, y, text, family, size, fill, opts) {
   }
   // data-field names the spec field this text came from: the editor's
   // click-to-edit uses it to open the right field. Inert in print.
-  const df = o.field ? ` data-field="${o.field}"` : "";
+  const df = (o.field ? ` data-field="${o.field}"` : "") + (o.word ? ` data-word="${o.word}"` : "");
   return `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-family="${family}" font-size="${size.toFixed(2)}" fill="${fill}" text-anchor="${anchor}"${ls}${df}>${esc(text)}</text>`;
 }
 
@@ -176,7 +187,7 @@ function priceBlockMarkup(cx, top, price, targetH, maxW, opts) {
   let m = roundRect(x, top, mtr.w, blockH, 0, ACE_RED);
   let cur = x + mtr.padX;
   if (o.pre) {
-    m += svgText(cur, baseline, o.pre, "RobotoBlack", S * 0.62, "#fff", { anchor: "start", field: o.preField });
+    m += svgText(cur, baseline, o.pre, "RobotoBlack", S * 0.62, "#fff", { anchor: "start", field: o.preField, word: o.preWordKey });
     cur += mtr.preW;
   }
   m += svgText(cur, supBaseline(baseline, S, S * 0.55, DOLLAR_TOP_EM), "$", "RobotoBlack", S * 0.55, "#fff", { anchor: "start", field: o.field || "price" });
@@ -187,20 +198,20 @@ function priceBlockMarkup(cx, top, price, targetH, maxW, opts) {
     m += svgText(cur, supBaseline(baseline, S, S * 0.45, DIGIT_TOP_EM), mp.c, "RobotoBlack", S * 0.45, "#fff", { anchor: "start", field: o.field || "price" });
   }
   if (o.suffixWord) {
-    m += svgText(cur, top + blockH - S * 0.18, o.suffixWord, "RobotoBold", Math.max(MIN_TEXT, S * 0.17), "#fff", { anchor: "start", field: o.suffixField });
+    m += svgText(cur, top + blockH - S * 0.18, o.suffixWord, "RobotoBold", Math.max(MIN_TEXT, S * 0.17), "#fff", { anchor: "start", field: o.suffixField, word: o.suffixWordKey });
   }
   return { markup: m, w: mtr.w, h: blockH };
 }
 
 /* Black chip with white text (SALE / REG. $x.xx). */
-function blackChip(cx, top, text, fontSize, field) {
+function blackChip(cx, top, text, fontSize, field, word) {
   const padX = fontSize * 0.5, padY = fontSize * 0.26;
   const tw = textWidth(text, "RobotoBlack", fontSize);
   const w = tw + 2 * padX, h = fontSize + 2 * padY;
   return {
     markup:
       roundRect(cx - w / 2, top, w, h, 0, INK) +
-      svgText(cx, top + h / 2 + fontSize * 0.35, text, "RobotoBlack", fontSize, "#fff", { field }),
+      svgText(cx, top + h / 2 + fontSize * 0.35, text, "RobotoBlack", fontSize, "#fff", { field, word }),
     w, h,
   };
 }
@@ -227,8 +238,8 @@ function chipFitSize(text, fontSize, maxW) {
   return Math.min(fontSize, (maxW * 0.92) / perPt);
 }
 
-function rewardsLine(cx, y, size) {
-  return svgText(cx, y, "ACE REWARDS EXCLUSIVE*", "RobotoBold", size, ACE_RED, { letterSpacing: (size * 0.08).toFixed(2) });
+function rewardsLine(cx, y, size, text) {
+  return svgText(cx, y, text || "ACE REWARDS EXCLUSIVE*", "RobotoBold", size, ACE_RED, { letterSpacing: (size * 0.08).toFixed(2), word: "rewards" });
 }
 
 /* Product image centered in a zone, preserving aspect. */
@@ -783,7 +794,8 @@ AceRenderers.sale = (spec, W, H) => {
   return productSignTemplate(spec, W, H, hasPrice ? 0.46 : 0.26, (cx, top, availW, availH, s) => {
     // never wider than the sign: on a tall, narrow size (5×7, 3×5) with no
     // price yet the big SALE chip would otherwise run past the cut line
-    const chipSize = Math.max(11, chipFitSize("SALE", availH * (hasPrice ? 0.14 : 0.4), availW));
+    const saleWord = wd(s, "sale", "SALE");
+    const chipSize = Math.max(11, chipFitSize(saleWord, availH * (hasPrice ? 0.14 : 0.4), availW));
     const regSize = Math.max(8, availH * 0.1);
     const hasReg = !!String(s.regPrice || "").trim();
     const blockH = availH * (hasReg ? 0.52 : 0.6);
@@ -793,14 +805,14 @@ AceRenderers.sale = (spec, W, H) => {
     const st = stack(top, availH, parts, 0.05);
     let y = st.start;
     let m = "";
-    const chip = blackChip(cx, y, "SALE", chipSize);
+    const chip = blackChip(cx, y, saleWord, chipSize, null, "sale");
     m += chip.markup; y += chip.h + st.gap;
     if (hasPrice) {
-      const blk = priceBlockMarkup(cx, y, s.price, blockH, availW, { suffixWord: s.unit ? s.unit.replace(/^\//, "") : "each", suffixField: "unit" });
+      const blk = priceBlockMarkup(cx, y, s.price, blockH, availW, s.unit ? { suffixWord: s.unit.replace(/^\//, ""), suffixField: "unit" } : { suffixWord: wd(s, "each", "each"), suffixWordKey: "each" });
       m += blk.markup; y += blk.h + st.gap;
     }
     if (hasReg) {
-      m += struckRegPrice(cx, y, `REG. ${fmtMoney(s.regPrice)}`, regSize * 1.15, availW, "regPrice").markup;
+      m += struckRegPrice(cx, y, `${wd(s, "reg", "REG.")} ${fmtMoney(s.regPrice)}`, regSize * 1.15, availW, "regPrice").markup;
     }
     return { markup: m, h: availH };
   });
@@ -815,15 +827,16 @@ AceRenderers.percent_off = (spec, W, H) =>
     let blockAvail = availH;
     if (s.upTo) {
       const upSize = Math.max(10, availH * 0.13);
-      m += svgText(cx, y + upSize, "UP TO", "RobotoBlack", upSize, INK, { letterSpacing: (upSize * 0.12).toFixed(2) });
+      m += svgText(cx, y + upSize, wd(s, "upTo", "UP TO"), "RobotoBlack", upSize, INK, { letterSpacing: (upSize * 0.12).toFixed(2), word: "upTo" });
       y += upSize * 1.5;
       blockAvail -= upSize * 1.5;
     }
     let S = blockAvail * 0.62;
+    const offWord = wd(s, "off", "OFF");
     const compute = (sz) => {
       const dW = textWidth(pct, "RobotoBlack", sz);
       const pctW = textWidth("%", "RobotoBlack", sz * 0.42);
-      const offW = textWidth("OFF", "RobotoBlack", sz * 0.3);
+      const offW = textWidth(offWord, "RobotoBlack", sz * 0.3);
       const padX = sz * 0.2;
       return { w: dW + Math.max(pctW, offW) + sz * 0.08 + padX * 2, dW, padX };
     };
@@ -838,24 +851,26 @@ AceRenderers.percent_off = (spec, W, H) =>
     m += svgText(dx, base, pct, "RobotoBlack", S, "#fff", { anchor: "start", field: "percent" });
     const rx = dx + mtr.dW + S * 0.08;
     m += svgText(rx, by + bh * 0.28 + S * 0.42 * 0.36, "%", "RobotoBlack", S * 0.42, "#fff", { anchor: "start" });
-    m += svgText(rx, by + bh - S * 0.16, "OFF", "RobotoBlack", S * 0.3, "#fff", { anchor: "start" });
+    m += svgText(rx, by + bh - S * 0.16, offWord, "RobotoBlack", S * 0.3, "#fff", { anchor: "start", word: "off" });
     return { markup: m, h: availH };
   });
 
 /* BOGO free — BUY ONE (ink) GET ONE (red) + giant red FREE. */
 AceRenderers.bogo_free = (spec, W, H) =>
-  productSignTemplate(spec, W, H, 0.5, (cx, top, availW, availH) => {
-    const lineSize = Math.min(availH * 0.17, availW / 7.2);
+  productSignTemplate(spec, W, H, 0.5, (cx, top, availW, availH, s) => {
+    const buyW = wd(s, "buy", "BUY ONE"), getW = wd(s, "get", "GET ONE"), freeW = wd(s, "free", "FREE");
+    const longest = Math.max(textWidth(buyW, "RobotoBlack", 100), textWidth(getW, "RobotoBlack", 100)) / 100;
+    const lineSize = Math.min(availH * 0.17, availW / 7.2, (availW * 0.96) / (longest + 0.07));
     const freeH = availH * 0.52;
     const st = stack(top, availH, [lineSize * 1.2, lineSize * 1.2, freeH], 0.045);
     let y = st.start;
     let m = "";
-    m += svgText(cx, y + lineSize, "BUY ONE", "RobotoBlack", lineSize, INK, { letterSpacing: "1" });
+    m += svgText(cx, y + lineSize, buyW, "RobotoBlack", lineSize, INK, { letterSpacing: "1", word: "buy" });
     y += lineSize * 1.2 + st.gap;
-    m += svgText(cx, y + lineSize, "GET ONE", "RobotoBlack", lineSize, ACE_RED, { letterSpacing: "1" });
+    m += svgText(cx, y + lineSize, getW, "RobotoBlack", lineSize, ACE_RED, { letterSpacing: "1", word: "get" });
     y += lineSize * 1.2 + st.gap;
-    const fSize = Math.min(freeH, (availW / textWidth("FREE", "RobotoBlack", 100)) * 100);
-    m += svgText(cx, y + fSize * 0.86, "FREE", "RobotoBlack", fSize, ACE_RED, { letterSpacing: "2" });
+    const fSize = Math.min(freeH, ((availW * 0.96) / (textWidth(freeW, "RobotoBlack", 100) + 2 * (freeW.length - 1))) * 100);
+    m += svgText(cx, y + fSize * 0.86, freeW, "RobotoBlack", fSize, ACE_RED, { letterSpacing: "2", word: "free" });
     return { markup: m, h: availH };
   });
 
@@ -863,18 +878,20 @@ AceRenderers.bogo_free = (spec, W, H) =>
 AceRenderers.bogo_percent = (spec, W, H) =>
   productSignTemplate(spec, W, H, 0.5, (cx, top, availW, availH, s) => {
     const pct = String(s.percent || "").trim() ? String(parseInt(s.percent, 10) || 0) : "__";
-    const lineSize = Math.min(availH * 0.15, availW / 7.5);
+    const buyW = wd(s, "buy", "BUY ONE"), getW = wd(s, "get", "GET ONE"), offWord = wd(s, "off", "OFF");
+    const longest = Math.max(textWidth(buyW, "RobotoBlack", 100), textWidth(getW, "RobotoBlack", 100)) / 100;
+    const lineSize = Math.min(availH * 0.15, availW / 7.5, (availW * 0.96) / (longest + 0.07));
     const blockH = availH * 0.5;
     const st = stack(top, availH, [lineSize * 1.2, lineSize * 1.2, blockH], 0.04);
     let y = st.start;
-    let m = svgText(cx, y + lineSize, "BUY ONE", "RobotoBlack", lineSize, INK, { letterSpacing: "1" });
+    let m = svgText(cx, y + lineSize, buyW, "RobotoBlack", lineSize, INK, { letterSpacing: "1", word: "buy" });
     y += lineSize * 1.2 + st.gap;
-    m += svgText(cx, y + lineSize, "GET ONE", "RobotoBlack", lineSize, INK, { letterSpacing: "1" });
+    m += svgText(cx, y + lineSize, getW, "RobotoBlack", lineSize, INK, { letterSpacing: "1", word: "get" });
     y += lineSize * 1.2 + st.gap;
     let S = blockH * 0.6;
     const compute = (sz) => {
       const dW = textWidth(pct + "%", "RobotoBlack", sz);
-      const offW = textWidth("OFF", "RobotoBlack", sz * 0.5);
+      const offW = textWidth(offWord, "RobotoBlack", sz * 0.5);
       return { w: dW + sz * 0.18 + offW + sz * 0.4, dW };
     };
     let mtr = compute(S);
@@ -884,7 +901,7 @@ AceRenderers.bogo_percent = (spec, W, H) =>
     m += roundRect(bx, y, bw, bh, 0, ACE_RED);
     const base = y + bh / 2 + S * 0.36;
     m += svgText(bx + S * 0.2, base, pct + "%", "RobotoBlack", S, "#fff", { anchor: "start", field: "percent" });
-    m += svgText(bx + S * 0.2 + mtr.dW + S * 0.18, base, "OFF", "RobotoBlack", S * 0.5, "#fff", { anchor: "start" });
+    m += svgText(bx + S * 0.2 + mtr.dW + S * 0.18, base, offWord, "RobotoBlack", S * 0.5, "#fff", { anchor: "start", word: "off" });
     return { markup: m, h: availH };
   });
 
@@ -896,7 +913,8 @@ AceRenderers.two_for = (spec, W, H) =>
     const blockH = availH * 0.6;
     const st = stack(top, availH, [chipSize * 1.52, blockH], 0.05);
     let y = st.start;
-    const chip = blackChip(cx, y, "SALE", chipSize);
+    const saleWord = wd(s, "sale", "SALE");
+    const chip = blackChip(cx, y, saleWord, Math.min(chipSize, chipFitSize(saleWord, chipSize, availW)), null, "sale");
     let m = chip.markup;
     y += chip.h + st.gap;
     const blk = priceBlockMarkup(cx, y, s.price, blockH, availW, { pre: `${qty}/`, preField: "qty" });
@@ -909,15 +927,16 @@ AceRenderers.two_for = (spec, W, H) =>
 AceRenderers.instant_savings = (spec, W, H) =>
   productSignTemplate(spec, W, H, String(spec.price || "").trim() ? 0.55 : 0.4, (cx, top, availW, availH, s) => {
     const hasPrice = !!String(s.price || "").trim();
+    const rewardsW = wd(s, "rewards", "ACE REWARDS EXCLUSIVE*"), saveWd = wd(s, "save", "SAVE"), instWd = wd(s, "instantly", "INSTANTLY");
     let rw = Math.max(MIN_TEXT, availH * 0.075);
-    const rwW = textWidth("ACE REWARDS EXCLUSIVE*", "RobotoBold", rw) * 1.08; // + letter spacing
+    const rwW = textWidth(rewardsW, "RobotoBold", rw) * 1.08; // + letter spacing
     if (rwW > availW * 0.94) rw = Math.max(MIN_TEXT, rw * (availW * 0.94) / rwW);
     let saveSize = Math.max(13, availH * (hasPrice ? 0.15 : 0.24));
     {
       // the SAVE / $X group is linear in saveSize: scale it to fit the width
       const sv0 = parseFloat(String(s.savings || "0").replace(/[^0-9.]/g, "")) || 0;
       const amt0 = String(s.savings || "").trim() ? "$" + (Number.isInteger(sv0) ? String(sv0) : sv0.toFixed(2)) : "$__";
-      const per = Math.max(textWidth("SAVE", "RobotoBlack", 100), textWidth("INSTANTLY", "RobotoBlack", 52) * Math.max(1, MIN_TEXT / (saveSize * 0.52))) / 100 +
+      const per = Math.max(textWidth(saveWd, "RobotoBlack", 100), textWidth(instWd, "RobotoBlack", 52) * Math.max(1, MIN_TEXT / (saveSize * 0.52))) / 100 +
         0.3 + (textWidth(amt0, "RobotoBlack", 155) / 100 + 1.55 * 0.36);
       saveSize = Math.min(saveSize, (availW * 0.94) / per);
     }
@@ -931,7 +950,7 @@ AceRenderers.instant_savings = (spec, W, H) =>
     if (s.regPrice) parts.push(regSize * 1.5);
     const st = stack(top, availH, parts, 0.035);
     let y = st.start;
-    let m = rewardsLine(cx, y + rw, rw);
+    let m = rewardsLine(cx, y + rw, rw, rewardsW);
     y += rw * 1.4 + st.gap;
     // SAVE $X INSTANTLY — SAVE/INSTANTLY stacked left of red $ block
     // Never round a savings amount: "$7.50 off" printed as "SAVE $8" is a
@@ -941,24 +960,24 @@ AceRenderers.instant_savings = (spec, W, H) =>
       ? "$" + (Number.isInteger(sv) ? String(sv) : sv.toFixed(2))
       : "$__"; // half-typed sign should look unfinished, not like a $0 offer
     const instS = Math.max(MIN_TEXT, saveSize * 0.52);
-    const saveW = Math.max(textWidth("SAVE", "RobotoBlack", saveSize), textWidth("INSTANTLY", "RobotoBlack", instS));
+    const saveW = Math.max(textWidth(saveWd, "RobotoBlack", saveSize), textWidth(instWd, "RobotoBlack", instS));
     const amtS = saveSize * 1.55;
     const amtW = textWidth(amt, "RobotoBlack", amtS) + amtS * 0.36;
     const grpW = saveW + saveSize * 0.3 + amtW;
     const gx = cx - grpW / 2;
-    m += svgText(gx + saveW, y + saveSize, "SAVE", "RobotoBlack", saveSize, INK, { anchor: "end" });
-    m += svgText(gx + saveW, y + saveSize + Math.max(saveSize * 0.62, instS * 1.15), "INSTANTLY", "RobotoBlack", instS, ACE_RED, { anchor: "end" });
+    m += svgText(gx + saveW, y + saveSize, saveWd, "RobotoBlack", saveSize, INK, { anchor: "end", word: "save" });
+    m += svgText(gx + saveW, y + saveSize + Math.max(saveSize * 0.62, instS * 1.15), instWd, "RobotoBlack", instS, ACE_RED, { anchor: "end", word: "instantly" });
     const abH = amtS * 1.1;
     m += roundRect(gx + saveW + saveSize * 0.3, y, amtW, abH, 0, ACE_RED);
     m += svgText(gx + saveW + saveSize * 0.3 + amtW / 2, y + abH / 2 + amtS * 0.36, amt, "RobotoBlack", amtS, "#fff", { field: "savings" });
     y += Math.max(saveSize * 1.35, abH) + st.gap;
     if (hasPrice) {
-      const blk = priceBlockMarkup(cx, y, s.price, blockH, availW, { suffixWord: "each" });
+      const blk = priceBlockMarkup(cx, y, s.price, blockH, availW, { suffixWord: wd(s, "each", "each"), suffixWordKey: "each" });
       m += blk.markup;
       y += blk.h + st.gap;
     }
     if (s.regPrice) {
-      m += struckRegPrice(cx, y, `REG. ${fmtMoney(s.regPrice)}`, regSize * 1.15, availW, "regPrice").markup;
+      m += struckRegPrice(cx, y, `${wd(s, "reg", "REG.")} ${fmtMoney(s.regPrice)}`, regSize * 1.15, availW, "regPrice").markup;
     }
     return { markup: m, h: availH };
   });
@@ -972,12 +991,13 @@ AceRenderers.was_now = (spec, W, H) =>
     // gets a bigger share of the height (it can use the width) and the
     // chip and WAS line a smaller one
     const wide = !!(ctx && ctx.wide);
-    let chipSize = Math.max(10, chipFitSize("THIS UNIT ONLY", availH * (wide ? 0.095 : 0.115), availW));
+    const unitW = wd(s, "unitOnly", "THIS UNIT ONLY"), wasW = wd(s, "was", "WAS"), nowW = wd(s, "now", "NOW") + " ", noRetW = wd(s, "noReturns", "No returns");
+    let chipSize = Math.max(10, chipFitSize(unitW, availH * (wide ? 0.095 : 0.115), availW));
     let wasSize = Math.max(11, availH * (wide ? 0.125 : 0.155));
     let noteSize = Math.max(MIN_TEXT, availH * (wide ? 0.062 : 0.072));
     let blockH = availH * (showChip ? (wide ? 0.54 : 0.42) : (wide ? 0.62 : 0.5));
     // a price block held back by the width is shorter than its share
-    blockH = Math.min(blockH, priceBlockMarkup(cx, 0, s.price, blockH, availW, { pre: "NOW " }).h);
+    blockH = Math.min(blockH, priceBlockMarkup(cx, 0, s.price, blockH, availW, { pre: nowW }).h);
     const parts = () => (showChip ? [chipSize * 1.52] : []).concat([wasSize * 1.3, blockH, noteSize * 1.5]);
     // the parts plus their gaps must fit the area — they used to run ~5%
     // over, pushing "No returns" into the footer's barcode
@@ -991,11 +1011,11 @@ AceRenderers.was_now = (spec, W, H) =>
     let y = st.start;
     let m = "";
     if (showChip) {
-      const chip = blackChip(cx, y, "THIS UNIT ONLY", chipSize);
+      const chip = blackChip(cx, y, unitW, chipSize, null, "unitOnly");
       m += chip.markup;
       y += chip.h + st.gap;
     }
-    const wasText = `WAS ${fmtMoney(s.regPrice)}`;
+    const wasText = `${wasW} ${fmtMoney(s.regPrice)}`;
     let wSz = wasSize;
     const wW = () => textWidth(wasText, "RobotoBold", wSz);
     if (wW() > availW * 0.8) wSz *= (availW * 0.8) / wW();
@@ -1004,11 +1024,11 @@ AceRenderers.was_now = (spec, W, H) =>
     const strikeW = wW();
     m += `<line x1="${(cx - strikeW / 2 - wSz * 0.12).toFixed(2)}" y1="${strikeY.toFixed(2)}" x2="${(cx + strikeW / 2 + wSz * 0.12).toFixed(2)}" y2="${strikeY.toFixed(2)}" stroke="${ACE_RED}" stroke-width="${Math.max(1.6, wSz * 0.09).toFixed(2)}"/>`;
     y += wSz * 1.3 + st.gap;
-    const blk = priceBlockMarkup(cx, y, s.price, blockH, availW, { pre: "NOW " });
+    const blk = priceBlockMarkup(cx, y, s.price, blockH, availW, { pre: nowW, preWordKey: "now" });
     m += blk.markup;
     y += blk.h + st.gap;
     // Clearance terms, same fine-print style as Final Sale's note.
-    m += svgText(cx, y + noteSize, "No returns", "RobotoBold", noteSize, GRAY11);
+    m += svgText(cx, y + Math.min(noteSize, fitTextSize(noRetW, "RobotoBold", noteSize, availW, 1)), noRetW, "RobotoBold", Math.max(MIN_TEXT, Math.min(noteSize, fitTextSize(noRetW, "RobotoBold", noteSize, availW, 1))), GRAY11, { word: "noReturns" });
     return { markup: m, h: availH };
   });
 
@@ -1025,7 +1045,8 @@ AceRenderers.final_sale = (spec, W, H) => {
     const wordAvail = availH - noteH - blockH;
     let wordSize = wordAvail * 0.38;
     const fitW = (t, sz) => textWidth(t, "RobotoBlack", sz) + sz * 0.16 * (t.length - 1);
-    for (const word of ["FINAL", "SALE"]) {
+    const finalW = wd(s, "final", "FINAL"), saleW2 = wd(s, "sale", "SALE");
+    for (const word of [finalW, saleW2]) {
       if (fitW(word, wordSize) > availW) wordSize *= availW / fitW(word, wordSize);
     }
     const parts = [wordSize * 1.06, wordSize * 1.06];
@@ -1034,17 +1055,17 @@ AceRenderers.final_sale = (spec, W, H) => {
     const st = stack(top, availH, parts, 0.03);
     let y = st.start;
     const ls = (wordSize * 0.16).toFixed(2);
-    let m = svgText(cx, y + wordSize * 0.88, "FINAL", "RobotoBlack", wordSize, INK, { letterSpacing: ls });
+    let m = svgText(cx, y + wordSize * 0.88, finalW, "RobotoBlack", wordSize, INK, { letterSpacing: ls, word: "final" });
     y += wordSize * 1.06 + st.gap;
-    m += svgText(cx, y + wordSize * 0.88, "SALE", "RobotoBlack", wordSize, ACE_RED, { letterSpacing: ls });
+    m += svgText(cx, y + wordSize * 0.88, saleW2, "RobotoBlack", wordSize, ACE_RED, { letterSpacing: ls, word: "sale" });
     if (noteText) {
       // linked asterisk raised after SALE
-      const saleW = fitW("SALE", wordSize);
+      const saleW = fitW(saleW2, wordSize);
       m += svgText(cx + saleW / 2 + wordSize * 0.1, y + wordSize * 0.42, "*", "RobotoBlack", Math.max(MIN_TEXT, wordSize * 0.42), ACE_RED, { anchor: "start" });
     }
     y += wordSize * 1.06 + st.gap;
     if (hasPrice) {
-      const blk = priceBlockMarkup(cx, y, s.price, blockH, availW, { suffixWord: "each" });
+      const blk = priceBlockMarkup(cx, y, s.price, blockH, availW, { suffixWord: wd(s, "each", "each"), suffixWordKey: "each" });
       m += blk.markup;
       y += blk.h + st.gap;
     }
@@ -1060,11 +1081,12 @@ AceRenderers.buy_get_off = (spec, W, H) =>
   productSignTemplate(spec, W, H, 0.48, (cx, top, availW, availH, s) => {
     const qtyWords = { 2: "TWO", 3: "THREE", 4: "FOUR", 5: "FIVE" };
     const q = qtyWords[parseInt(s.qty, 10)] || String(s.qty || "TWO");
-    const lineSize = Math.min(availH * 0.16, availW / 8);
+    const buyGetW = wd(s, "buyGet", `BUY ${q} GET`), offWord = wd(s, "off", "OFF");
+    const lineSize = Math.min(availH * 0.16, availW / 8, ((availW * 0.96) / (textWidth(buyGetW, "RobotoBlack", 100) + buyGetW.length)) * 100);
     const blockH = availH * 0.56;
     const st = stack(top, availH, [lineSize * 1.25, blockH], 0.05);
     let y = st.start;
-    let m = svgText(cx, y + lineSize, `BUY ${q} GET`, "RobotoBlack", lineSize, INK, { letterSpacing: "1", field: "qty" });
+    let m = svgText(cx, y + lineSize, buyGetW, "RobotoBlack", lineSize, INK, { letterSpacing: "1", word: "buyGet" });
     y += lineSize * 1.25 + st.gap;
     // Never round a savings amount: "$7.50 off" printed as "SAVE $8" is a
     // customer-facing overstatement of the offer. Whole dollars stay bare.
@@ -1075,7 +1097,7 @@ AceRenderers.buy_get_off = (spec, W, H) =>
     let S = blockH * 0.62;
     const compute = (sz) => {
       const aW = textWidth(amt, "RobotoBlack", sz);
-      const offW = textWidth("OFF", "RobotoBlack", sz * 0.36);
+      const offW = textWidth(offWord, "RobotoBlack", sz * 0.36);
       return { w: sz * 0.4 + aW + sz * 0.12 + offW, aW };
     };
     let mtr = compute(S);
@@ -1083,7 +1105,7 @@ AceRenderers.buy_get_off = (spec, W, H) =>
     const bh = S * 1.24, bx = cx - mtr.w / 2;
     m += roundRect(bx, y, mtr.w, bh, 0, ACE_RED);
     m += svgText(bx + S * 0.2, y + bh / 2 + S * 0.36, amt, "RobotoBlack", S, "#fff", { anchor: "start", field: "savings" });
-    m += svgText(bx + S * 0.2 + mtr.aW + S * 0.12, y + bh * 0.34 + S * 0.36 * 0.36, "OFF", "RobotoBlack", S * 0.36, "#fff", { anchor: "start" });
+    m += svgText(bx + S * 0.2 + mtr.aW + S * 0.12, y + bh * 0.34 + S * 0.36 * 0.36, offWord, "RobotoBlack", S * 0.36, "#fff", { anchor: "start", word: "off" });
     return { markup: m, h: availH };
   });
 
@@ -1094,8 +1116,10 @@ AceRenderers.your_choice = (spec, W, H) =>
     const cy = top + availH / 2;
     let m = `<circle cx="${cx}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}" fill="${ACE_RED}"/>`;
     const ycSize = Math.max(MIN_TEXT, r * 0.19);
-    m += svgText(cx, cy - r * 0.38, "YOUR", "RobotoBlack", ycSize, "#fff", { letterSpacing: "1" });
-    m += svgText(cx, cy - r * 0.38 + ycSize * 1.15, "CHOICE", "RobotoBlack", ycSize, "#fff", { letterSpacing: "1" });
+    const ycFit = (t) => Math.min(ycSize, ((r * 1.35) / Math.max(1, textWidth(t, "RobotoBlack", 100) + t.length)) * 100);
+    const yourW = wd(s, "your", "YOUR"), choiceW = wd(s, "choice", "CHOICE");
+    m += svgText(cx, cy - r * 0.38, yourW, "RobotoBlack", ycFit(yourW), "#fff", { letterSpacing: "1", word: "your" });
+    m += svgText(cx, cy - r * 0.38 + ycSize * 1.15, choiceW, "RobotoBlack", ycFit(choiceW), "#fff", { letterSpacing: "1", word: "choice" });
     const mp = moneyParts(s.price);
     const showCents = mp.c && mp.c !== "00";
     const priceStr = "$" + mp.d + (showCents ? "." + mp.c : "");
@@ -1114,7 +1138,7 @@ AceRenderers.under_amount = async (spec, W, H) => {
     const cat = String(s.category || "CATEGORY").toUpperCase();
     const catSize = Math.min(r * 0.17, (r * 1.55 / Math.max(1, textWidth(cat, "RobotoBlack", 100))) * 100);
     m += svgText(cx, cy - r * 0.42, cat, "RobotoBlack", catSize, "#fff", { letterSpacing: "1", field: "category" });
-    m += svgText(cx, cy - r * 0.42 + catSize * 1.3, "UNDER", "RobotoBlack", catSize * 0.9, "#fff", { letterSpacing: "2" });
+    m += svgText(cx, cy - r * 0.42 + catSize * 1.3, wd(s, "under", "UNDER"), "RobotoBlack", catSize * 0.9, "#fff", { letterSpacing: "2", word: "under" });
     const amt = String(s.price || "").trim() ? "$" + String(Math.round(parseFloat(String(s.price).replace(/[^0-9.]/g, "")) || 0)) : "$__";
     const aS = Math.min(r * 0.72, (r * 1.4 / Math.max(1, textWidth(amt, "RobotoBlack", 100))) * 100);
     m += svgText(cx, cy + r * 0.5, amt, "RobotoBlack", aS, "#fff", { field: "price" });
@@ -1165,31 +1189,32 @@ AceRenderers.stihl_clearance = async (spec, W_in, H_in) => {
 
   // --- loud CLEARANCE banner across the top ---
   const bannerH = Math.max(28, contentH * 0.15);
-  const bannerText = "STIHL CLEARANCE";
+  const bannerText = wd(spec, "banner", "STIHL CLEARANCE");
   // the fit counts the 4% letter spacing too, or the tracked banner text
   // runs past the red bar on a narrow (portrait) size
   const bW100 = textWidth(bannerText, "RobotoBlack", 100) + 4 * (bannerText.length - 1);
   const bSize = Math.min(bannerH * 0.6, ((maxW - bannerH) / bW100) * 100);
   markup += roundRect(cx - maxW / 2, contentTop, maxW, bannerH, Math.min(10, bannerH * 0.16), ACE_RED);
   markup += svgText(cx, contentTop + bannerH / 2 + bSize * 0.35, bannerText, "RobotoBlack", bSize, "#fff",
-    { letterSpacing: (bSize * 0.04).toFixed(2) });
+    { letterSpacing: (bSize * 0.04).toFixed(2), word: "banner" });
 
   // --- policy fine print anchored to the bottom ---
   // every policy line prints at 7 pt or more: a line too long for the
   // width wraps instead of shrinking
   let polSize = Math.max(MIN_TEXT, Math.min(contentH * 0.032, maxW / 46));
-  const polFits = STIHL_POLICY.map((l) => fitName(l, polSize, maxW, 2, "RobotoMedium"));
+  const policy = wd(spec, "policy", STIHL_POLICY.join("\n")).split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 8);
+  const polFits = policy.map((l) => fitName(l, polSize, maxW, 2, "RobotoMedium"));
   polSize = Math.min(...polFits.map((f) => f.size));
   const polLines = [];
   for (const f of polFits) f.lines.forEach((t, i) => polLines.push({ t, gapBefore: i === 0 && polLines.length > 0 }));
   const polLineH = polSize * 1.4;
-  const policyH = polLines.length * polSize * 1.2 + (STIHL_POLICY.length - 1) * polSize * 0.2 + polSize * 1.4;
+  const policyH = polLines.length * polSize * 1.2 + (policy.length - 1) * polSize * 0.2 + polSize * 1.4;
   const policyTop = contentBottom - policyH;
   markup += `<line x1="${(cx - maxW / 2).toFixed(2)}" y1="${policyTop.toFixed(2)}" x2="${(cx + maxW / 2).toFixed(2)}" y2="${policyTop.toFixed(2)}" stroke="${GRAY5}" stroke-width="1"/>`;
   let py = policyTop + polSize + polLineH * 0.7 - polSize * 1.2;
   for (const pl of polLines) {
     py += polSize * 1.2 + (pl.gapBefore ? polSize * 0.2 : 0);
-    markup += svgText(cx, py, pl.t, "RobotoMedium", polSize, GRAY11);
+    markup += svgText(cx, py, pl.t, "RobotoMedium", polSize, GRAY11, { word: "policy" });
   }
 
   // --- middle: product name, optional photo, price ---
@@ -1223,7 +1248,7 @@ AceRenderers.stihl_clearance = async (spec, W_in, H_in) => {
   if (hasPrice) {
     let py2 = y;
     if (wasNow) {
-      const wasText = `WAS ${fmtMoney(spec.regPrice)}`;
+      const wasText = `${wd(spec, "was", "WAS")} ${fmtMoney(spec.regPrice)}`;
       let wSz = Math.max(11, priceH * 0.26);
       const wW = () => textWidth(wasText, "RobotoBold", wSz);
       if (wW() > maxW * 0.8) wSz *= (maxW * 0.8) / wW();
@@ -1231,7 +1256,7 @@ AceRenderers.stihl_clearance = async (spec, W_in, H_in) => {
       const strikeY = py2 + wSz * 0.55, strikeW = wW();
       markup += `<line x1="${(cx - strikeW / 2 - wSz * 0.12).toFixed(2)}" y1="${strikeY.toFixed(2)}" x2="${(cx + strikeW / 2 + wSz * 0.12).toFixed(2)}" y2="${strikeY.toFixed(2)}" stroke="${ACE_RED}" stroke-width="${Math.max(1.6, wSz * 0.09).toFixed(2)}"/>`;
       py2 += wSz * 1.35;
-      const blk = priceBlockMarkup(cx, py2, spec.price, priceH - wSz * 1.35, maxW, { pre: "NOW " });
+      const blk = priceBlockMarkup(cx, py2, spec.price, priceH - wSz * 1.35, maxW, { pre: wd(spec, "now", "NOW") + " ", preWordKey: "now" });
       markup += blk.markup;
     } else {
       const blk = priceBlockMarkup(cx, py2, spec.price, priceH, maxW, {});

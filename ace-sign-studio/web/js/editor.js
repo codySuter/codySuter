@@ -23,7 +23,7 @@ function showEditor(typeId, opts) {
   if (!t.sizes && !SIZES.some((s) => s.id === App.sizeId)) App.sizeId = "letter-l";
   if (t.sizes && !t.sizes.includes(App.sizeId)) App.sizeId = t.defaultSize;
   // 5.2: each sign type opens at the size last picked for it on this computer
-  if (!App.editingUid && typeId !== prevTypeId) {
+  if (!App.editingUid && typeId !== prevTypeId && !o.keepSize) {
     const mem = (Settings.get().lastSizes || {})[typeId];
     if (mem && sizesForType(t).some((s) => s.id === mem)) App.sizeId = mem;
   }
@@ -48,7 +48,7 @@ function showEditor(typeId, opts) {
         products = carried ? [{ typeId: prevTypeId, spec: single }] : [];
         if (carried && prevTypeId === "stihl_product") {
           products = [stihlToMultiProduct(single)];
-          const to = products[0].typeId === "sale" ? "Sale" : "Regular Price";
+          const to = products[0].typeId === "sale" ? "Sale" : "Standard";
           App._mpNote = { i: 0, text: `Switched to ${to} — STIHL signs can't go on a Multi Product sign.` };
         }
       }

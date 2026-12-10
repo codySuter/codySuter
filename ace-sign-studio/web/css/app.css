@@ -1670,3 +1670,89 @@ html.hx-ts-larger .topbar .store-line{display:none} /* room for the bigger butto
 
 /* ===== Left-off note under the preview (5.3) ===== */
 .left-off-note{display:block;margin-top:4px;color:var(--warning);font-weight:600}
+
+/* ============================================================
+   6.0 — retypable words, the Deal Builder form
+   ============================================================ */
+.words-box{border:1px solid var(--border);border-radius:8px;margin-top:14px;background:var(--surface-alt)}
+.words-box>summary{cursor:pointer;font-size:13.5px;font-weight:700;color:var(--text);padding:10px 12px;user-select:none;list-style:none}
+.words-box>summary::-webkit-details-marker{display:none}
+.words-box>summary::before{content:'▸ ';color:var(--text-3)}
+.words-box[open]>summary::before{content:'▾ '}
+.words-box>summary:focus-visible{outline:2px solid var(--ace-red);outline-offset:2px;border-radius:6px}
+.words-eg{font-weight:500;color:var(--text-3);font-size:12.5px}
+.words-body{padding:0 12px 12px}
+.words-body .f-label{margin-top:10px}
+.words-body .btn{margin-top:12px}
+
+.deal-summary{display:flex;flex-direction:column;gap:2px;background:#FFF5F6;border:1px solid #F3C2CA;border-left:4px solid var(--ace-red);border-radius:8px;padding:9px 12px;margin-bottom:4px}
+.deal-summary-k{font-size:11px;font-weight:900;letter-spacing:.6px;text-transform:uppercase;color:var(--ace-dark-red)}
+.deal-summary-v{font-size:16px;font-weight:700;color:var(--ink);line-height:1.3}
+.deal-items{display:flex;flex-direction:column;gap:8px}
+.deal-item{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border);border-radius:8px;background:var(--surface-alt);padding:8px}
+.deal-item-thumb{flex:0 0 64px;width:64px;height:64px;border:1.5px dashed var(--gray-5);border-radius:7px;background:#fff;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.deal-item-thumb:not(.empty){border-style:solid;border-color:var(--border)}
+.deal-item-thumb img{max-width:100%;max-height:100%;object-fit:contain}
+.deal-item-thumb .deal-item-ph{font-size:11.5px;color:var(--text-3);font-weight:700}
+.deal-item-thumb:not(.empty) .deal-item-ph{display:none}
+.deal-item-thumb:hover,.deal-item-thumb:focus-visible{border-color:var(--ace-red);outline:none}
+.deal-item-fields{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.deal-item-fields .lookup-status:empty{display:none}
+.deal-item-rm{flex:0 0 auto}
+.deal-item-add{margin-top:8px;align-self:flex-start}
+
+/* ---------- 6.0 step-by-step sign picker (Home) ---------- */
+.wiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 18px 18px;margin:14px 0 16px;overflow:hidden}
+.wiz-steps{list-style:none;display:flex;flex-wrap:wrap;gap:4px 6px;margin:0 0 12px;padding:0 0 12px;border-bottom:1px solid var(--gray-1)}
+.wiz-step{display:flex;align-items:center}
+.wiz-step+.wiz-step::before{content:"";width:18px;height:2px;background:var(--gray-1);margin-right:6px;border-radius:2px}
+.wiz-step.done+.wiz-step::before{background:var(--ace-red)}
+.wiz-step-btn{display:inline-flex;align-items:center;gap:7px;border:0;background:none;font:inherit;font-size:13px;font-weight:700;color:var(--text-3);padding:4px 8px 4px 4px;border-radius:999px;max-width:240px}
+.wiz-step-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button.wiz-step-btn{cursor:pointer;color:var(--text);transition:background-color var(--t-fast) var(--ease-out)}
+button.wiz-step-btn:hover{background:var(--surface-alt)}
+button.wiz-step-btn:focus-visible{outline:2px solid var(--ace-red);outline-offset:2px}
+.wiz-num{flex:0 0 auto;width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:900;background:var(--gray-1);color:var(--text-2);transition:background-color var(--t-med) var(--ease-out),color var(--t-med) var(--ease-out)}
+.wiz-step.done .wiz-num{background:#FBE0E5;color:var(--ace-dark-red)}
+.wiz-step.current .wiz-num{background:var(--ace-red);color:#fff}
+.wiz-step.current .wiz-step-btn{color:var(--ink)}
+.wiz-head{display:flex;align-items:center;gap:12px;margin-bottom:12px;min-height:34px}
+.wiz-title{font-size:21px;font-weight:900;margin:0;flex:1;letter-spacing:-.1px}
+@keyframes wiz-from-right{from{opacity:0;transform:translateX(22px)}to{opacity:1;transform:none}}
+@keyframes wiz-from-left{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:none}}
+.wiz-body.from-right{animation:wiz-from-right 220ms var(--ease-out)}
+.wiz-body.from-left{animation:wiz-from-left 220ms var(--ease-out)}
+.wiz-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.wiz-grid.many{grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}
+.wiz-grid.few{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+.wiz-grid.few .wiz-card{max-width:300px}
+.wiz-card{position:relative;display:flex;flex-direction:column;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1.5px solid var(--border);border-radius:10px;padding:0;cursor:pointer;overflow:hidden;
+  transition:transform var(--t-fast) var(--ease-out),box-shadow var(--t-fast) var(--ease-out),border-color var(--t-fast) var(--ease-out);
+  animation:rise-in 220ms var(--ease-out) backwards;animation-delay:calc(var(--i,0) * 16ms)}
+.wiz-card:is(:hover,:focus-visible){border-color:var(--ace-red);box-shadow:0 6px 18px -6px rgba(17,18,20,.28);transform:translateY(-2px)}
+.wiz-card:focus-visible{outline:2px solid var(--ace-red);outline-offset:3px}
+.wiz-card:active{transform:translateY(0) scale(.985);transition-duration:90ms}
+.wiz-prev{display:flex;align-items:center;justify-content:center;height:112px;background:var(--surface-alt);border-bottom:1px solid var(--gray-1);padding:10px}
+.wiz-grid.many .wiz-prev{height:92px}
+.wiz-thumb{max-width:100%;max-height:100%;width:auto;height:100%;background:#fff;border-radius:3px;box-shadow:0 1px 4px rgba(17,18,20,.22);animation:fade-in var(--t-med) var(--ease-out)}
+.wiz-text{display:flex;flex-direction:column;gap:2px;padding:9px 12px 11px}
+.wiz-label{font-size:15px;font-weight:900;line-height:1.25}
+.wiz-note{font-size:12.5px;color:var(--text-3);line-height:1.35}
+.wiz-card:is(:hover,:focus-visible) .wiz-label{color:var(--ace-red)}
+.wiz-product{max-width:640px}
+.wiz-product-row{display:flex;gap:10px}
+.wiz-product-row .f-input{flex:1;font-size:17px;padding:11px 12px}
+.wiz-product-row .btn{flex:0 0 auto}
+.wiz-skip{display:inline-block;margin-top:14px;background:none;border:0;padding:0;font:inherit;font-size:13.5px;color:var(--text-2);text-decoration:underline;cursor:pointer}
+.wiz-skip:hover{color:var(--ace-red)}
+.wiz-size{max-width:760px}
+.wiz-go{margin-top:14px;font-size:16px;padding:11px 22px}
+.wiz-size .f-help{margin-top:8px}
+.all-types{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0 12px}
+.all-types-btn{font-weight:700}
+.all-types-caret{display:inline-block;transition:transform var(--t-med) var(--ease-out)}
+.all-types-btn[aria-expanded="true"] .all-types-caret{transform:rotate(90deg)}
+.all-types-note{font-size:13px;color:var(--text-3)}
+.gallery[hidden]{display:none}
+@media (max-width:700px){.wiz{padding:12px}.wiz-title{font-size:18px}.wiz-step-name{display:none}.wiz-step.current .wiz-step-name{display:inline}.wiz-product-row{flex-direction:column}}
+@media (prefers-reduced-motion:reduce){.wiz-body,.wiz-card,.wiz-thumb{animation:none!important}.wiz-card{transition:none}}

@@ -68,6 +68,7 @@ async function loadTemplateProduct() {
 const _thumbCache = new Map(); // typeId -> thumbnail SVG markup
 function refreshTypeThumbs() {
   _thumbCache.clear();
+  if (typeof wizRefreshThumbs === "function") wizRefreshThumbs();
   ensureFontsLoaded().then(async () => {
     for (const t of SIGN_TYPES) {
       const g = $(`#g-prev-${t.id}`);
@@ -88,6 +89,7 @@ function showGallery() {
   const keepScroll = App.view === "gallery" ? work.scrollTop : (App._galleryScroll || 0);
   const again = !!App._galleryShown;
   App._galleryShown = true;
+  const allOpen = !!App._allTypesOpen;
   App.view = "gallery";
   App._fieldBaseline = null;
   if (App.editingUid) { App.editingUid = null; renderQueue(); }
@@ -96,13 +98,26 @@ function showGallery() {
   work.innerHTML = `
     <div class="work-inner work-gallery">
       <div id="homeSearch"></div>
-      <div class="gallery-head">
-        <h2>Or pick a sign type</h2>
-        <p>Live pricing fills in automatically from acehardware.com for store #${esc(Settings.get().storeCode)}. Every sign can go to the print queue.</p>
-      </div>
+      <div id="wizardHost"></div>
       <div id="favStrip"></div>
-      <div class="gallery${again ? " again" : ""}" id="gallery"></div>
+      <div class="all-types">
+        <button class="btn btn-ghost all-types-btn" id="allTypesBtn" type="button" aria-expanded="${allOpen}" aria-controls="gallery"><span class="all-types-caret" aria-hidden="true">▸</span> All sign types</button>
+        <span class="all-types-note">Know exactly which sign you want? The full list is here.</span>
+      </div>
+      <div class="gallery${again ? " again" : ""}" id="gallery"${allOpen ? "" : " hidden"}></div>
     </div>`;
+  buildWizard($("#wizardHost"));
+  $("#allTypesBtn").onclick = () => {
+    App._allTypesOpen = !App._allTypesOpen;
+    const gal = $("#gallery");
+    gal.hidden = !App._allTypesOpen;
+    $("#allTypesBtn").setAttribute("aria-expanded", String(App._allTypesOpen));
+    if (App._allTypesOpen) {
+      gal.classList.remove("again");
+      buildGalleryThumbs();
+      gal.scrollIntoView({ block: "nearest", behavior: previewMotionOK() ? "smooth" : "auto" });
+    }
+  };
   buildHomeSearch($("#homeSearch"));
   buildFavoritesStrip($("#favStrip"));
   if (window.HomeExtras) HomeExtras.renderHome($("#homeSearch")); // tips, recent signs, take-down list

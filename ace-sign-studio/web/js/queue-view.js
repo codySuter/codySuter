@@ -460,7 +460,7 @@ async function refreshQueuePrices() {
   const targets = Queue.items.filter(refreshable);
   const manual = Queue.items.filter((q) => !refreshable(q)).length;
   if (!targets.length) {
-    showToast("Nothing to refresh — no queued Regular/Sale/Big Text signs (or Multi Product cells) with a SKU.");
+    showToast("Nothing to refresh — no queued Standard/Sale/Big Text signs (or Multi Product cells) with a SKU.");
     return;
   }
   const btn = $("#refreshPricesBtn");

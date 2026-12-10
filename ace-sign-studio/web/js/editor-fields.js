@@ -53,6 +53,7 @@ function restoreEditorFocus(f) {
 
 function buildEditorFields(t) {
   const root = $("#editorFields");
+  if (t.id === "promo") promoNormalize(App.spec);
   const baseline = App._fieldBaseline;
   root.innerHTML = "";
   // Two tabs. Details holds only what goes ON the sign (SKU, name, prices,
@@ -105,6 +106,14 @@ function buildEditorFields(t) {
       const x = $(`#editorFields [data-field="${k}"]`);
       if (x && x !== document.activeElement) x.value = App.spec[k];
     }
+    if (t.id === "promo") {
+      // the summary line and the "original word" hints follow the deal
+      paintDealSummary();
+      for (const w of signWords(t.id, App.spec)) {
+        const wi = $(`#secWords [data-word="${w.key}"]`);
+        if (wi) wi.placeholder = w.def;
+      }
+    }
     schedulePreview();
   };
   if (t.family) {
@@ -128,6 +137,10 @@ function buildEditorFields(t) {
     // Fields tagged with `modes` only appear in the matching style (see the
     // Big Text sign's "mode" selector).
     if (f.modes && !f.modes.includes(App.spec.mode)) continue;
+    // 6.0: `when(spec)` shows a field only while the deal uses it
+    if (f.when && !f.when(App.spec)) continue;
+    if (f.kind === "dealSummary") { buildDealSummary(host); continue; }
+    if (f.kind === "dealItems") { buildDealItems(f, fieldBox(f, host), t); continue; }
     if (f.kind === "products") { buildProductsEditor(t, host); continue; }
     if (f.kind === "setups") {
       buildStihlSetupsEditor(host, () => { edited("setups"); paintAllFieldMessages(); });
@@ -140,8 +153,9 @@ function buildEditorFields(t) {
       const box = fieldBox(f, host);
       box.appendChild(labelEl(f.label));
       const row = el("div", "seg");
-      for (const opt of f.options) {
+      for (const opt of (typeof f.options === "function" ? f.options(App.spec) : f.options)) {
         const b = el("button", "seg-btn" + (App.spec[f.key] === opt.value ? " active" : ""), opt.label);
+        b.dataset.value = opt.value;
         b.onclick = () => {
           if (App.spec[f.key] === opt.value) return;
           App.spec[f.key] = opt.value;
@@ -171,7 +185,11 @@ function buildEditorFields(t) {
         // ORIGINAL lookup time, so the stale badge stays honest
         App.spec.lookedUpAt = res.fetchedAt || new Date().toISOString();
         if (res.name) setField("name", res.name);
-        if (si.onSale) {
+        if (t.id === "promo") {
+          // a deal sign has no price of its own: "price" is the deal's
+          // special price, so the store price is only remembered
+          App.spec.itemPrice = si.onSale ? si.sale : (res.price || res.listPrice || "");
+        } else if (si.onSale) {
           setField("price", si.sale);
           setField("regPrice", si.reg);
           if (t.id === "regular") {
@@ -306,7 +324,7 @@ function buildEditorFields(t) {
       inp.inputMode = "numeric";
     } else if (f.kind === "int") {
       inp = inputEl("number", App.spec[f.key] != null ? App.spec[f.key] : f.def || 2);
-      inp.min = "2"; inp.max = "9";
+      inp.min = String(f.min != null ? f.min : 2); inp.max = String(f.max != null ? f.max : 9);
     } else if (f.kind === "textarea") {
       inp = el("textarea", "f-textarea");
       inp.value = App.spec[f.key] || "";
@@ -314,16 +332,18 @@ function buildEditorFields(t) {
       inp = multilineInput(App.spec[f.key] || "");
     } else {
       if (App.spec[f.key] == null && f.def != null) App.spec[f.key] = f.def;
-      inp = inputEl("text", App.spec[f.key] || "");
+      inp = inputEl("text", App.spec[f.key] || "", f.placeholder);
     }
     inp.dataset.field = f.key;
     inp.addEventListener("input", () => { App.spec[f.key] = inp.value; edited(f.key); });
     if (wrap) { wrap.appendChild(inp); box.appendChild(wrap); }
     else box.appendChild(inp);
     if (f.kind === "percent") addQuickChips(box, inp, [10, 15, 20, 25, 30, 40, 50], "%");
+    if (f.chips) addQuickChips(box, inp, f.chips, "");
     if (f.multiline && !f.help) box.appendChild(el("div", "f-help", "Press Enter to start a new line on the sign."));
     help(box, f);
   }
+  buildWordsSection(t, host);
   buildLayoutSection(t, look);
   buildPartsSection(t, look);
   buildExtrasSection(t, look);
