@@ -649,7 +649,6 @@ body.nav-compact.nav-open .nav{transform:none;box-shadow:6px 0 24px rgba(0,0,0,.
 .extra-card .scale-slider{width:100%}
 .extra-add{margin-top:10px}
 .f-autogrow{resize:none;overflow:hidden;line-height:1.35;min-height:36px;display:block}
-.extra-handle{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
 .fav-strip{margin:4px 0 16px}
 .fav-strip-head{font-size:11px;font-weight:900;letter-spacing:1.2px;text-transform:uppercase;color:var(--text-3);margin-bottom:8px}
 .fav-strip-row{display:flex;flex-wrap:wrap;gap:8px}
@@ -1121,16 +1120,7 @@ body.sku-busy .preview-stage::before{opacity:1;animation:lk-sweep 1.1s linear in
 .preview-stage .sign-holder.lk-landed{animation:lk-ring 300ms var(--ease-out)}
 
 /* ---- preview handles (preview only, never printed) ---- */
-.sign-holder .drag-hint{transform-box:fill-box;transform-origin:center}
-@keyframes hint-in{from{opacity:0;transform:scale(1.03)}to{opacity:1;transform:none}}
-.sign-holder .drag-hint.enter{animation:hint-in var(--t-fast) var(--ease-out)}
-.sign-holder .drag-hint.live{stroke-dasharray:none;fill:rgba(212,0,41,.05)}
-body.elem-dragging,body.elem-dragging *{cursor:ns-resize !important;user-select:none}
 .sign-holder svg text[data-field]{transition:fill-opacity var(--t-fast) var(--ease-out)}
-.extra-handle{transition:transform var(--t-fast) var(--ease-out);transform-box:fill-box;transform-origin:center}
-.extra-handle:hover{transform:scale(1.25)}
-.sign-holder .extra-outline{stroke-opacity:.55;transition:stroke-opacity var(--t-fast) var(--ease-out),fill var(--t-fast) var(--ease-out)}
-.sign-holder .extra-outline.hot{stroke-opacity:1;fill:rgba(212,0,41,.04)}
 
 /* ---- editor message + Add to Queue ---- */
 .msg.busy{background:var(--surface-alt);color:var(--text-2)}
@@ -1265,7 +1255,7 @@ body.elem-dragging,body.elem-dragging *{cursor:ns-resize !important;user-select:
 @media (hover:none){
   .topbar .icon-btn:hover:not(:active),.update-bar .upd-btn:hover:not(:active),
   .swatch:hover:not(:active){transform:none;box-shadow:none}
-  #settingsBtn:hover .ib-gear,.img-drop .img-clear:hover,.extra-handle:hover{transform:none}
+  #settingsBtn:hover .ib-gear,.img-drop .img-clear:hover{transform:none}
   .gallery .g-card:hover:not(:focus-visible):not(:active),
   .fav-strip .fav-chip:hover:not(:focus-visible):not(:active){transform:none;box-shadow:none}
   .gallery .g-card:hover:not(:focus-visible):not(:active) .g-prev svg{transform:none;box-shadow:none}
@@ -1756,3 +1746,36 @@ button.wiz-step-btn:focus-visible{outline:2px solid var(--ace-red);outline-offse
 .gallery[hidden]{display:none}
 @media (max-width:700px){.wiz{padding:12px}.wiz-title{font-size:18px}.wiz-step-name{display:none}.wiz-step.current .wiz-step-name{display:inline}.wiz-product-row{flex-direction:column}}
 @media (prefers-reduced-motion:reduce){.wiz-body,.wiz-card,.wiz-thumb{animation:none!important}.wiz-card{transition:none}}
+
+/* ---- 6.0 free editing on the preview (never printed) ----
+   The selection is blue so it shows on red, white, black and orange signs. */
+.sign-holder svg{user-select:none;-webkit-user-select:none}
+.sign-holder .fe-box{stroke:#0B6BF2;fill:rgba(11,107,242,.04);pointer-events:none}
+.sign-holder .fe-stem{stroke:#0B6BF2;pointer-events:none}
+.sign-holder .fe-handle{fill:#fff;stroke:#0B6BF2;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.35));transform-box:fill-box;transform-origin:center;transition:transform var(--t-fast) var(--ease-out),fill var(--t-fast) var(--ease-out)}
+.sign-holder .fe-handle:hover{transform:scale(1.25);fill:#E6F0FF}
+.sign-holder .fe-nw,.sign-holder .fe-se{cursor:nwse-resize}
+.sign-holder .fe-ne,.sign-holder .fe-sw{cursor:nesw-resize}
+.sign-holder .fe-rot{cursor:grab}
+.sign-holder .fe-ui{animation:fade-in var(--t-fast) var(--ease-out)}
+.sign-holder svg.fe-dragging .fe-ui{animation:none}
+.sign-holder .fe-hover{stroke:#0B6BF2;stroke-opacity:.75;animation:fade-in var(--t-fast) var(--ease-out)}
+.sign-holder .fe-guide{stroke:#E5007D;stroke-dasharray:6 4}
+body.fe-moving,body.fe-moving *{cursor:move !important;user-select:none}
+body.fe-sizing,body.fe-sizing *{cursor:nwse-resize !important;user-select:none}
+body.fe-turning,body.fe-turning *{cursor:grabbing !important;user-select:none}
+.fe-bar{position:fixed;z-index:60;display:flex;align-items:center;gap:2px;padding:4px 6px;background:var(--ink);color:#fff;border-radius:10px;box-shadow:0 6px 22px rgba(17,18,20,.28);animation:rise-in var(--t-med) var(--ease-out);max-width:calc(100vw - 16px)}
+.fe-name{font-size:12px;font-weight:800;letter-spacing:.2px;padding:0 8px 0 6px;white-space:nowrap}
+.fe-sep{width:1px;height:20px;background:rgba(255,255,255,.22);margin:0 4px;flex:none}
+.fe-btn{width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:#fff;cursor:pointer;flex:none}
+.fe-btn:hover:not([disabled]){background:rgba(255,255,255,.16)}
+.fe-btn:active:not([disabled]){transform:scale(.92)}
+.fe-btn:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.fe-btn[disabled]{opacity:.35;cursor:default}
+.fe-btn.fe-danger:hover{background:var(--ace-red)}
+.fe-section .fe-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.fe-row{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-alt)}
+.fe-row-name{font-weight:800;font-size:13.5px;color:var(--text)}
+.fe-row-what{flex:1;font-size:13px;color:var(--text-2,var(--text-3))}
+.fe-all{margin-top:8px}
+@media (prefers-reduced-motion:reduce){.fe-bar,.sign-holder .fe-ui,.sign-holder .fe-hover{animation:none}.sign-holder .fe-handle{transition:none}}

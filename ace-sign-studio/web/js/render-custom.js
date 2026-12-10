@@ -44,8 +44,76 @@ function signAccent(spec) {
   return isHex(a) && a.toUpperCase() !== ACE_RED ? a : null;
 }
 
+/* ---------- free editing (6.0) ----------
+   spec.xf = {partKey: {x, y, s, r, off}}: any part of the sign (a
+   g[data-elem] group) moved by x/y (fractions of the sign's width and
+   height), scaled by s and turned r degrees about its own center, or
+   removed (off). Applied on top of the automatic layout, so nothing
+   else on the sign shifts. The editor's selection box (freeedit.js)
+   writes it; xfTransform is shared so a live drag and the final
+   drawing can never disagree. */
+const XF_S_MIN = 0.2, XF_S_MAX = 5;
+function xfClean(t) {
+  const n = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
+  return {
+    x: Math.max(-1.5, Math.min(1.5, n(t && t.x, 0))), y: Math.max(-1.5, Math.min(1.5, n(t && t.y, 0))),
+    s: Math.max(XF_S_MIN, Math.min(XF_S_MAX, n(t && t.s, 1))), r: ((n(t && t.r, 0) % 360) + 360) % 360, off: !!(t && t.off),
+  };
+}
+function xfIsIdentity(t) {
+  const c = xfClean(t);
+  return !c.off && Math.abs(c.x) < 1e-4 && Math.abs(c.y) < 1e-4 && Math.abs(c.s - 1) < 1e-4 && (c.r < 1e-3 || c.r > 360 - 1e-3);
+}
+function hasXf(spec) {
+  const x = spec && spec.xf;
+  return !!x && Object.keys(x).some((k) => x[k] && !xfIsIdentity(x[k]));
+}
+/* The transform for a part whose untransformed box is centered on cx,cy. */
+function xfTransform(t, cx, cy, W, H) {
+  const c = xfClean(t);
+  const f = (v) => (Math.round(v * 100) / 100).toString();
+  return `translate(${f(c.x * W)} ${f(c.y * H)}) rotate(${f(c.r)} ${f(cx)} ${f(cy)}) translate(${f(cx)} ${f(cy)}) scale(${(Math.round(c.s * 1000) / 1000)}) translate(${f(-cx)} ${f(-cy)})`;
+}
+/* A part's center is only known once it is laid out, so the sign is
+   measured in a hidden, attached copy (getBBox needs a live document). */
+let _xfHost = null;
+function applyXf(body, xf, vw, vh, W, H) {
+  if (!_xfHost || !_xfHost.isConnected) {
+    _xfHost = document.createElement("div");
+    _xfHost.setAttribute("aria-hidden", "true");
+    _xfHost.style.cssText = "position:absolute;left:-99999px;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none";
+    document.body.appendChild(_xfHost);
+  }
+  const SVGNS = "http://www.w3.org/2000/svg";
+  _xfHost.innerHTML = `<svg xmlns="${SVGNS}" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}">${body}</svg>`;
+  const root = _xfHost.firstElementChild;
+  try {
+    for (const g of Array.from(root.querySelectorAll("g[data-elem]"))) {
+      const key = g.getAttribute("data-elem");
+      const t = xf[key];
+      if (!t || xfIsIdentity(t) || !g.isConnected) continue;
+      // only whole parts of the sign: not the pieces inside one product
+      // of a Multi Product sign, and not a part nested inside another
+      if (g.closest("g[data-product]") || (g.parentElement && g.parentElement.closest("g[data-elem]"))) continue;
+      if (t.off) { g.remove(); continue; }
+      const wrap = document.createElementNS(SVGNS, "g");
+      g.parentNode.insertBefore(wrap, g);
+      wrap.appendChild(g);
+      let bb;
+      try { bb = wrap.getBBox(); } catch (e) { continue; }
+      if (!bb || (!bb.width && !bb.height)) continue;
+      wrap.setAttribute("data-xf", key);
+      wrap.setAttribute("transform", xfTransform(t, bb.x + bb.width / 2, bb.y + bb.height / 2, W, H));
+    }
+    // XML out (not innerHTML): the PDF export parses this as XML
+    return stripSvgRoot(new XMLSerializer().serializeToString(root));
+  } finally {
+    _xfHost.innerHTML = "";
+  }
+}
+
 function isCustomized(spec) {
-  return validExtras(spec).length > 0 || hasNudges(spec) || !!signAccent(spec);
+  return validExtras(spec).length > 0 || hasNudges(spec) || !!signAccent(spec) || hasXf(spec);
 }
 
 const stripSvgRoot = (svg) => svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
@@ -108,7 +176,10 @@ async function extraMarkup(x, i, r, opts) {
       y += size * lh;
     }
   }
-  return `<g data-extra="${i}">${m}</g>`;
+  // 6.0: a box can be turned about its own center
+  const rot = typeof x.r === "number" && isFinite(x.r) && Math.abs(x.r % 360) > 1e-3
+    ? ` transform="rotate(${(Math.round(x.r * 100) / 100)} ${(r.x + r.w / 2).toFixed(2)} ${(r.y + r.h / 2).toFixed(2)})"` : "";
+  return `<g data-extra="${i}"${rot}>${m}</g>`;
 }
 
 /* "Make room" bands come off the edges in list order; the sign itself
@@ -165,6 +236,7 @@ async function renderCustomized(t, spec, Win, Hin) {
   }
   let body = stripSvgRoot(await t.render(spec, rw / PPI, rh / PPI));
   if (hasNudges(spec)) body = applyNudges(body, spec.nudge, rw, rh);
+  if (hasXf(spec)) body = applyXf(body, spec.xf, rw, rh, W, H);
   const accent = signAccent(spec);
   if (accent) body = body.replace(/#D40029/gi, accent);
   let out = `<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>` +

@@ -156,7 +156,7 @@ function signHeader(W, H, frame, logoURI, datesText, small, noLogo, logoScale) {
   }
   const pillSize = Math.max(MIN_TEXT, Math.min(16, H * 0.024));
   const pill = datePill(W - m - pad, m + pad, datesText, pillSize);
-  markup += pill.markup;
+  if (pill.markup) markup += `<g data-elem="dates">${pill.markup}</g>`;
   const headH = noLogo ? (datesText ? pill.h : 0) : logoH;
   // innerTop / logoRight / pillH let a side-by-side layout run its text
   // column up beside the logo when nothing else sits there

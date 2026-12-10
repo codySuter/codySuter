@@ -262,11 +262,9 @@ function setPreviewSVG(svg, size) {
     const full = !size.cut && Math.max(size.w, size.h) >= 11 && Math.min(size.w, size.h) >= 8.5;
     let txt = full ? "Prints on a full sheet." : `Prints ${size.w}×${size.h}″.`;
     if (size.cut) txt += " Cut on the dashed line, then laminate.";
-    if (!_elemDrag) {
-      txt += App.typeId === "multi"
-        ? " Click any words on the sign to change them. Drag a product onto another to swap them."
-        : " Click any words on the sign to change them.";
-    }
+    txt += App.typeId === "multi"
+      ? " Click any words on the sign to change them. Drag a product onto another to swap them."
+      : " Click any words to change them. Click a part to move, resize or turn it.";
     meta.textContent = txt;
     // 5.3: parts that can't print at a readable size are left off small signs
     let leftOff = [];
@@ -334,12 +332,6 @@ function flyThumbIntoPreview(holder) {
   holder.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], { duration: 240, easing: "ease-out" });
 }
 
-/* ---------------- drag-to-resize in the preview ----------------
-   Every scalable element renders inside a g[data-elem] group. Dragging
-   one up/down feeds the same spec.scale factor as its slider (snapped to
-   the slider's 5% steps), and the auto-fit layout re-balances live. The
-   preview re-renders during the drag (replacing the SVG), so the drag
-   listens on the window, not on the group being replaced. */
 /* ---------------- click-to-edit in the preview ----------------
    Renderers tag every text drawn from a spec field with data-field. A
    click on one opens a small editor right over the preview, bound to that
@@ -540,15 +532,12 @@ function startProductDrag(e, svg, g, i) {
   window.addEventListener("pointercancel", up, { once: true });
 }
 
-let _elemDrag = null; // {key, label, startY, start} while dragging
 
 function attachPreviewDrag(holder) {
   const svg = holder.querySelector("svg");
   if (!svg || App.view !== "editor") return;
   const t = typeById(App.typeId);
   if (!t) return;
-  const defs = scalablesForType(t);
-  const byKey = Object.fromEntries(defs.map((d) => [d.key, d]));
   // click-to-edit: every text a renderer drew from a spec field
   for (const tx of svg.querySelectorAll("text[data-field]")) {
     tx.style.cursor = "text";
@@ -568,103 +557,6 @@ function attachPreviewDrag(holder) {
     });
   }
   if (t.id === "multi") attachProductDrag(svg);
-  attachExtrasDrag(svg);
-  for (const g of svg.querySelectorAll("g[data-elem]")) {
-    const d = byKey[g.dataset.elem];
-    if (!d) continue;
-    g.style.cursor = "ns-resize";
-    if (!g.querySelector(":scope > title")) {
-      const tip = document.createElementNS("http://www.w3.org/2000/svg", "title");
-      tip.textContent = `${d.label}: drag up to make it bigger, down to make it smaller`;
-      g.insertBefore(tip, g.firstChild);
-    }
-    g.addEventListener("pointerenter", () => { if (!_elemDrag) showDragHint(svg, g, d.label); });
-    g.addEventListener("pointerleave", () => { if (!_elemDrag) hideDragHint(); });
-    g.addEventListener("pointerdown", (e) => startElemDrag(e, d));
-  }
-  // mid-drag re-render: keep the hint on the (new) group being dragged
-  if (_elemDrag) {
-    const g = svg.querySelector(`g[data-elem="${_elemDrag.key}"]`);
-    if (g) showDragHint(svg, g, _elemDrag.label);
-  }
-}
-
-let _dragHintEl = null;
-function showDragHint(svg, g, label) {
-  hideDragHint();
-  try {
-    const bb = g.getBBox();
-    const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    const pad = 5;
-    r.setAttribute("x", bb.x - pad);
-    r.setAttribute("y", bb.y - pad);
-    r.setAttribute("width", bb.width + 2 * pad);
-    r.setAttribute("height", bb.height + 2 * pad);
-    r.setAttribute("rx", "4");
-    r.setAttribute("fill", "none");
-    r.setAttribute("stroke", "#D40029");
-    r.setAttribute("stroke-width", "1.6");
-    r.setAttribute("stroke-dasharray", "6 4");
-    r.setAttribute("pointer-events", "none");
-    // eases in on hover; solid with a faint tint while dragging (no replay
-    // on the redraws a drag causes)
-    r.setAttribute("class", "drag-hint " + (_elemDrag ? "live" : "enter"));
-    svg.appendChild(r);
-    _dragHintEl = r;
-  } catch (e) { /* getBBox on a detached/empty group — no hint */ }
-}
-function hideDragHint() {
-  if (_dragHintEl) { try { _dragHintEl.remove(); } catch (e) {} _dragHintEl = null; }
-}
-
-function startElemDrag(e, d) {
-  if (e.button !== 0) return;
-  e.preventDefault();
-  if (!App.spec.scale) App.spec.scale = {};
-  _elemDrag = { key: d.key, label: d.label, startY: e.clientY, start: App.spec.scale[d.key] || 1 };
-  document.body.classList.add("elem-dragging");
-  if (_dragHintEl) _dragHintEl.setAttribute("class", "drag-hint live");
-  const badge = el("div", "drag-badge");
-  const place = (ev) => {
-    const v = App.spec.scale[d.key] || 1;
-    // at the limit the badge says why the part stopped growing
-    const lim = v >= SCALE_MAX ? " (max)" : v <= SCALE_MIN ? " (min)" : "";
-    badge.textContent = `${d.label} ${Math.round(v * 100)}%${lim}`;
-    badge.classList.toggle("at-limit", !!lim);
-    badge.style.left = ev.clientX + 14 + "px";
-    badge.style.top = ev.clientY - 10 + "px";
-  };
-  place(e);
-  document.body.appendChild(badge);
-  const move = (ev) => {
-    if (Math.abs(ev.clientY - _elemDrag.startY) > 3) _elemDrag.moved = true;
-    // 220px of drag spans roughly 110% of size
-    const raw = _elemDrag.start + (_elemDrag.startY - ev.clientY) / 220;
-    const snapped = Math.round(Math.min(SCALE_MAX, Math.max(SCALE_MIN, raw)) * 20) / 20;
-    if (App.spec.scale[_elemDrag.key] !== snapped) {
-      App.spec.scale[_elemDrag.key] = snapped;
-      App.spec._scaleSku = String(App.spec.sku || "");
-      syncScaleSliders();
-      schedulePreview();
-    }
-    place(ev);
-  };
-  const up = () => {
-    window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", up);
-    window.removeEventListener("pointercancel", up);
-    // a drag that moved must not also count as a click on the text under it
-    _swallowClick = !!_elemDrag.moved;
-    setTimeout(() => { _swallowClick = false; }, 0);
-    _elemDrag = null;
-    document.body.classList.remove("elem-dragging");
-    badge.remove();
-    hideDragHint();
-  };
-  window.addEventListener("pointermove", move);
-  // pointercancel too: a touch/pen interruption never delivers pointerup,
-  // which would leave the badge stuck and this pointermove handler attached
-  // (still resizing elements on every cursor move) forever.
-  window.addEventListener("pointerup", up, { once: true });
-  window.addEventListener("pointercancel", up, { once: true });
+  // 6.0: any part can be selected, moved, resized, turned or removed
+  feAttach(svg);
 }

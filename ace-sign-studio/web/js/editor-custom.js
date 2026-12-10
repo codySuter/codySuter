@@ -243,95 +243,9 @@ function buildExtraCard(t, x, i, rebuild) {
     band.oninput = () => { x.band = parseInt(band.value, 10) / 100; live(); };
     card.appendChild(band);
   } else {
-    card.appendChild(el("div", "f-help", "Floating on top of the sign. Drag it on the preview to move it; drag the corner dot to resize."));
+    card.appendChild(el("div", "f-help", "Floating on top of the sign. Click it on the preview to move it, resize it by its corner dots, or turn it."));
   }
   return card;
-}
-
-/* ---------- drag to move / resize extra boxes on the preview ---------- */
-function attachExtrasDrag(svg) {
-  const groups = Array.from(svg.querySelectorAll("g[data-extra]"));
-  if (!groups.length) return;
-  const size = sizeById(App.sizeId);
-  const vb = svg.viewBox.baseVal;
-  const cutPx = (size.cut || 0) * PPI;
-  const bodyW = vb.width - 2 * cutPx, bodyH = vb.height - 2 * cutPx;
-  for (const g of groups) {
-    const i = parseInt(g.dataset.extra, 10);
-    const x = App.spec.extras && App.spec.extras[i];
-    if (!x) continue;
-    g.style.cursor = x.dock ? "pointer" : "move";
-    g.addEventListener("click", (e) => {
-      if (_swallowClick) return;
-      e.stopPropagation();
-      focusExtraCard(i);
-    });
-    if (x.dock) continue;
-    // corner handle (preview only, never printed)
-    const bb = g.getBBox();
-    const rx = cutPx + x.x * bodyW + x.w * bodyW, ry = cutPx + x.y * bodyH + x.h * bodyH;
-    const k = vb.width / (svg.getBoundingClientRect().width || 1);
-    const h = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    h.setAttribute("cx", rx); h.setAttribute("cy", ry); h.setAttribute("r", 7 * k);
-    h.setAttribute("fill", "#fff"); h.setAttribute("stroke", "#D40029"); h.setAttribute("stroke-width", 2.5 * k);
-    h.setAttribute("class", "extra-handle");
-    h.style.cursor = "nwse-resize";
-    svg.appendChild(h);
-    const outline = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    outline.setAttribute("x", cutPx + x.x * bodyW); outline.setAttribute("y", cutPx + x.y * bodyH);
-    outline.setAttribute("width", x.w * bodyW); outline.setAttribute("height", x.h * bodyH);
-    outline.setAttribute("fill", "none"); outline.setAttribute("stroke", "#D40029");
-    outline.setAttribute("stroke-dasharray", `${6 * k} ${4 * k}`); outline.setAttribute("stroke-width", 1.2 * k);
-    outline.setAttribute("pointer-events", "none");
-    outline.setAttribute("class", "extra-outline");
-    svg.insertBefore(outline, h);
-    // the outline brightens while the box is hovered or dragged (the
-    // preview redraws every frame of a drag, so the drag state is kept)
-    if (App._extraDragging && App._extraDragIdx === i) outline.classList.add("hot");
-    g.addEventListener("pointerenter", () => outline.classList.add("hot"));
-    g.addEventListener("pointerleave", () => { if (!App._extraDragging) outline.classList.remove("hot"); });
-    void bb;
-    const startDrag = (e, mode) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const sx = e.clientX, sy = e.clientY;
-      const start = { x: x.x, y: x.y, w: x.w, h: x.h };
-      const scr = svg.getBoundingClientRect();
-      const fx = (vb.width / scr.width) / bodyW, fy = (vb.height / scr.height) / bodyH;
-      let moved = false;
-      const move = (ev) => {
-        const dx = (ev.clientX - sx) * fx, dy = (ev.clientY - sy) * fy;
-        if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 3) return;
-        moved = true;
-        App._extraDragging = true;
-        App._extraDragIdx = i;
-        if (mode === "move") {
-          x.x = Math.max(-0.1, Math.min(1 - x.w * 0.3, start.x + dx));
-          x.y = Math.max(-0.1, Math.min(1 - x.h * 0.3, start.y + dy));
-        } else {
-          x.w = Math.max(0.05, Math.min(1.2, start.w + dx));
-          x.h = Math.max(0.04, Math.min(1.2, start.h + dy));
-        }
-        x.x = Math.round(x.x * 1000) / 1000; x.y = Math.round(x.y * 1000) / 1000;
-        x.w = Math.round(x.w * 1000) / 1000; x.h = Math.round(x.h * 1000) / 1000;
-        schedulePreview();
-      };
-      const up = () => {
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", up);
-        window.removeEventListener("pointercancel", up);
-        App._extraDragging = false;
-        App._extraDragIdx = -1;
-        if (moved) { _swallowClick = true; setTimeout(() => { _swallowClick = false; }, 0); }
-      };
-      window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", up);
-      window.addEventListener("pointercancel", up);
-    };
-    g.addEventListener("pointerdown", (e) => startDrag(e, "move"));
-    h.addEventListener("pointerdown", (e) => startDrag(e, "size"));
-  }
 }
 
 function focusExtraCard(i) {

@@ -346,6 +346,7 @@ function buildEditorFields(t) {
   buildWordsSection(t, host);
   buildLayoutSection(t, look);
   buildPartsSection(t, look);
+  buildFreeEditSection(t, look);
   buildExtrasSection(t, look);
   if (fineBody.childNodes.length) look.appendChild(codes.d);
   markNewFields(root, baseline);
