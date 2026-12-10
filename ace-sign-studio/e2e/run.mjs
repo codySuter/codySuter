@@ -66,7 +66,13 @@ async function fill(selector, value) {
    (opening its drawer first on narrow windows). */
 async function pickType(sel) {
   const onHome = await page.evaluate(() => App.view === "gallery");
-  if (onHome) { await page.click(`.g-card${sel}`); return; }
+  if (onHome) {
+    // 6.0: Home leads with the step-by-step picker; the full list of sign
+    // types is one click away under "All sign types"
+    if (await page.evaluate(() => document.querySelector("#gallery").hidden)) await page.click("#allTypesBtn");
+    await page.click(`#gallery .g-card${sel}`);
+    return;
+  }
   const compact = await page.evaluate(() => document.body.classList.contains("nav-compact") && !document.body.classList.contains("nav-open"));
   if (compact) await page.click("#navToggleBtn");
   await page.click(`.nav-item${sel}`);
@@ -160,9 +166,13 @@ async function run() {
     // ================= boot & gallery =================
     console.log("→ Boot & gallery");
     await page.goto(appUrl);
-    await page.waitForSelector(".g-card", { timeout: 20000 });
-    ok("gallery shows 17 cards (the four arrows are one Arrow Sign)", (await page.$$(".g-card")).length === 17);
-    ok("nav lists sign types (the four arrows are one entry)", (await page.$$(".nav-item[data-type]")).length === 17);
+    await page.waitForSelector("#wizardHost .wiz-card", { timeout: 20000 });
+    ok("Home opens on the step-by-step picker, with the full list folded away", await page.evaluate(() =>
+      document.querySelectorAll("#wizardHost .wiz-card").length === 5 && document.querySelector("#gallery").hidden));
+    await page.click("#allTypesBtn");
+    await page.waitForSelector("#gallery .g-card", { timeout: 20000 });
+    ok("All sign types shows 15 cards (arrows are one; the old buy-get signs live in the Deal Builder)", (await page.$$("#gallery .g-card")).length === 15);
+    ok("nav lists the same sign types", (await page.$$(".nav-item[data-type]")).length === 15);
     await page.waitForSelector("#g-prev-regular svg", { timeout: 20000 });
     await shot("01-gallery");
 
@@ -1077,12 +1087,12 @@ async function run() {
       });
       ok("at Larger text the sign preview still fits its panel", fit.inside);
       ok("…and the preview's parts are still hit where they're drawn", fit.hit);
-      const startScale = await page.evaluate(() => (App.spec.scale || {}).price || 1);
       await page.mouse.move(fit.x, fit.y);
       await page.mouse.down();
       await page.mouse.move(fit.x, fit.y - 60, { steps: 6 });
       await page.mouse.up();
-      ok("…and drag-to-resize still works", await page.evaluate((s) => ((App.spec.scale || {}).price || 1) > s, startScale));
+      ok("…and dragging a part still moves it", await page.evaluate(() => !!(App.spec.xf && App.spec.xf.price && App.spec.xf.price.y < -0.02)));
+      await page.evaluate(() => { delete App.spec.xf; feDeselect(); schedulePreview(); });
       await shot("22-editor-larger-text");
       await page.reload();
       ok("text size comes back at startup, before the app boots", await page.evaluate(() =>
@@ -1181,6 +1191,200 @@ async function run() {
       ok("ui: …and Make a sign opens Big Text with those words", await page.evaluate(() => App.typeId === "big_text" && App.spec.name === "zzzz qqqq"));
       await page.click("#homeBtn");
     }
+
+    // ================= 6.0: Standard, picker, Deal Builder, words, free editing =================
+    console.log("→ 6.0: step-by-step picker");
+    await page.setViewportSize({ width: 1500, height: 940 });
+    await page.evaluate(() => { for (const it of Queue.items.slice()) Queue.remove(it.uid); });
+    await page.click("#homeBtn");
+    await page.waitForSelector("#wizardHost .wiz-card");
+    ok("6.0: the everyday price sign is called Standard everywhere it is listed", await page.evaluate(() =>
+      typeById("regular").label === "Standard" && !SIGN_TYPES.some((t) => /regular price/i.test(t.label))));
+    ok("6.0: step 1 asks what the sign is for (5 answers)", (await page.$$eval("#wizardHost .wiz-card", (b) => b.map((x) => x.dataset.choice).join(","))) === "price,deal,clearance,message,stihl");
+    await page.click('#wizardHost .wiz-card[data-choice="deal"]');
+    await page.waitForSelector('#wizardHost .wiz-card[data-choice="bogo"]');
+    ok("6.0: a deal offers 12 kinds, with no mail-in rebate", await page.evaluate(() => {
+      const cs = [...document.querySelectorAll("#wizardHost .wiz-card")];
+      return cs.length === 12 && !cs.some((c) => /rebate/i.test(c.textContent));
+    }));
+    await shot("30-wizard-deals");
+    await page.click("#wizBack");
+    await page.waitForSelector('#wizardHost .wiz-card[data-choice="price"]');
+    ok("6.0: Back returns to the first question", (await page.$$("#wizardHost .wiz-card")).length === 5);
+    await page.click('#wizardHost .wiz-card[data-choice="deal"]');
+    await page.click('#wizardHost .wiz-card[data-choice="bogo"]');
+    await page.waitForSelector("#wizQuery");
+    await page.fill("#wizQuery", "3000003");
+    await page.click("#wizProductNext");
+    await page.waitForSelector("#wizMake");
+    ok("6.0: the size step offers this sign's sizes", (await page.$$("#wizSizePicker button, #wizSizePicker [role=radio]")).length >= 2);
+    await page.click("#wizMake");
+    await page.waitForFunction(() => App.view === "editor" && App.typeId === "promo" && App.spec.name, null, { timeout: 15000 });
+    await waitPreviewIdle();
+    ok("6.0: the picker opens the Deal Builder with the product looked up", await page.evaluate(() =>
+      App.spec.sku === "3000003" && App.spec.getKind === "free" && App.spec.mode === "item" && !!App.spec.name));
+    ok("6.0: the deal reads back in plain words", /Buy 1, get 1 free/.test(await page.textContent("#editorFields .deal-summary-v")));
+    ok("6.0: …and the sign says it", /BUY/i.test(await page.evaluate(() => document.querySelector("#signHolder svg").textContent)) &&
+      /FREE/i.test(await page.evaluate(() => document.querySelector("#signHolder svg").textContent)));
+    await shot("31-deal-bogo");
+
+    console.log("→ 6.0: Deal Builder");
+    await page.click('#editorFields [data-key="getKind"] .seg-btn[data-value="pct"]');
+    await page.fill('#editorFields [data-field="percent"]', "50");
+    await waitPreviewIdle();
+    ok("6.0: switching the reward to percent off rewrites the deal", /50% off/i.test(await page.textContent("#editorFields .deal-summary-v")));
+    await page.click('#editorFields [data-key="mode"] .seg-btn[data-value="items"]');
+    await page.click('#editorFields [data-key="getKind"] .seg-btn[data-value="free"]');
+    await page.waitForSelector('#editorFields [data-items="buyItems"] .deal-item[data-item="1"]');
+    ok("6.0: buy-these-together gives each item its own SKU, name and photo", await page.evaluate(() =>
+      document.querySelectorAll('#editorFields [data-items="buyItems"] .deal-item').length >= 2 &&
+      !!document.querySelector('#editorFields [data-items="getItems"] .deal-item')));
+    await page.fill('#editorFields [data-items="buyItems"] .deal-item[data-item="0"] [data-item-field="sku"]', "3000003");
+    await page.press('#editorFields [data-items="buyItems"] .deal-item[data-item="0"] [data-item-field="sku"]', "Enter");
+    await page.waitForFunction(() => App.spec.buyItems && App.spec.buyItems[0] && App.spec.buyItems[0].name, null, { timeout: 15000 }).catch(() => {});
+    ok("6.0: an item's SKU looks up its own name", await page.evaluate(() => !!(App.spec.buyItems[0] && App.spec.buyItems[0].name)));
+    await page.fill('#editorFields [data-items="buyItems"] .deal-item[data-item="1"] [data-item-field="name"]', "Propane Tank");
+    await page.fill('#editorFields [data-items="getItems"] .deal-item[data-item="0"] [data-item-field="name"]', "Grill Brush");
+    await waitPreviewIdle();
+    ok("6.0: the bundle sign names every item", await page.evaluate(() => {
+      const t = document.querySelector("#signHolder svg").textContent;
+      return /Propane Tank/.test(t) && /Grill Brush/.test(t);
+    }));
+    await shot("32-deal-bundle");
+    await page.click('#editorFields [data-key="mode"] .seg-btn[data-value="spend"]');
+    await page.fill('#editorFields [data-field="spend"]', "50");
+    await page.click('#editorFields [data-key="getKind"] .seg-btn[data-value="off"]');
+    await page.fill('#editorFields [data-field="savings"]', "10");
+    await waitPreviewIdle();
+    ok("6.0: spend and save reads back", /Spend \$50/.test(await page.textContent("#editorFields .deal-summary-v")) && /\$10/.test(await page.textContent("#editorFields .deal-summary-v")));
+    ok("6.0: a deal sign has nothing left to fill in", await page.evaluate(() => specProblems(typeById("promo"), App.spec).length === 0));
+    await page.click("#addQueueBtn");
+    ok("6.0: a deal queues under its own words", await page.evaluate(() => Queue.items.length === 1 && /Spend \$50/.test(queueItemTitle(Queue.items[0]))));
+    ok("6.0: the old buy-get signs still draw for saved signs and bulk lists", await page.evaluate(async () => {
+      for (const id of ["bogo_free", "bogo_percent", "buy_get_off"]) {
+        const svg = await renderSignSVG(id, { name: "Thing", price: "5.00", percent: "50", savings: "5", qty: "2" }, sizesForType(typeById(id))[0].id);
+        if (!/<svg/.test(svg)) return false;
+      }
+      return !menuTypes().some((t) => t.id === "bogo_free");
+    }));
+
+    console.log("→ 6.0: retyping the printed words");
+    await page.evaluate(() => { App.editingUid = null; App.spec = { sku: "", name: "Garden Hose", price: "19.99", regPrice: "24.99" }; showEditor("sale"); });
+    await waitPreviewIdle();
+    await page.evaluate(() => { const d = document.querySelector("#secWords"); if (d && !d.open) d.open = true; });
+    await page.fill('#secWords [data-word="sale"]', "HOT DEAL");
+    await waitPreviewIdle();
+    ok("6.0: the black SALE tag can be retyped", await page.evaluate(() =>
+      [...document.querySelectorAll("#signHolder svg text[data-word='sale']")].some((t) => t.textContent === "HOT DEAL")));
+    await page.fill('#secWords [data-word="sale"]', "");
+    await waitPreviewIdle();
+    ok("6.0: clearing the box brings the original word back", await page.evaluate(() =>
+      [...document.querySelectorAll("#signHolder svg text[data-word='sale']")].some((t) => t.textContent === "SALE")));
+    {
+      const w = await page.evaluate(() => { const r = document.querySelector("#signHolder svg text[data-word='sale']").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+      await page.mouse.click(w.x, w.y);
+      await page.waitForSelector(".inline-edit input", { timeout: 3000 }).catch(() => {});
+      ok("6.0: clicking a printed word on the sign opens it for typing", !!(await page.$(".inline-edit input")));
+      await page.keyboard.type("DEAL");
+      await page.keyboard.press("Enter");
+      await waitPreviewIdle();
+      ok("6.0: …and what is typed prints", await page.evaluate(() =>
+        [...document.querySelectorAll("#signHolder svg text[data-word='sale']")].some((t) => t.textContent === "DEAL")));
+      await page.keyboard.press("Escape");
+    }
+
+    console.log("→ 6.0: free editing on the preview");
+    {
+      const mid = (sel) => page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
+      const xf = () => page.evaluate(() => (App.spec.xf && App.spec.xf.price) || null);
+      await page.evaluate(() => { feDeselect(); delete App.spec.words; schedulePreview(); });
+      await waitPreviewIdle();
+      // click the red price panel itself (not its words)
+      const pb = await page.evaluate(() => { const r = document.querySelector('#signHolder g[data-elem="price"] rect[fill="#D40029"], #signHolder g[data-elem="price"] rect').getBoundingClientRect(); return { x: r.left + 6, y: r.top + 6 }; });
+      await page.mouse.click(pb.x, pb.y);
+      await page.waitForSelector(".fe-bar", { timeout: 3000 }).catch(() => {});
+      ok("6.0: clicking a part selects it: a box with handles and a toolbar", !!(await page.$(".fe-bar")) &&
+        (await page.$$("#signHolder .fe-corner")).length === 4 && (await page.$$("#signHolder .fe-rot")).length === 1);
+      await page.mouse.move(pb.x, pb.y);
+      await page.mouse.down();
+      await page.mouse.move(pb.x + 40, pb.y - 30, { steps: 6 });
+      await page.mouse.up();
+      await waitPreviewIdle();
+      let v = await xf();
+      ok("6.0: dragging the part moves it", !!v && v.x > 0.02 && v.y < -0.02, JSON.stringify(v));
+      let h = await mid("#signHolder .fe-se");
+      await page.mouse.move(h.x, h.y);
+      await page.mouse.down();
+      await page.mouse.move(h.x + 30, h.y + 30, { steps: 5 });
+      await page.mouse.up();
+      await waitPreviewIdle();
+      v = await xf();
+      ok("6.0: a corner dot resizes it", !!v && v.s > 1.05, JSON.stringify(v));
+      h = await mid("#signHolder .fe-rot");
+      await page.mouse.move(h.x, h.y);
+      await page.mouse.down();
+      await page.mouse.move(h.x + 50, h.y + 15, { steps: 5 });
+      await page.mouse.up();
+      await waitPreviewIdle();
+      v = await xf();
+      ok("6.0: the round handle turns it", !!v && v.r > 3 && v.r < 357, JSON.stringify(v));
+      await page.click('.fe-bar [data-act="left"]');
+      await page.waitForTimeout(80);
+      const midway = await page.evaluate(() => { const w = document.querySelector('#signHolder g[data-xf="price"]'); return w ? w.getAttribute("transform") : ""; });
+      await page.waitForTimeout(350);
+      await waitPreviewIdle();
+      const after = await xf();
+      ok("6.0: Line up left moves it to the left edge", after.x < v.x, JSON.stringify(after));
+      ok("6.0: …easing there instead of jumping", await page.evaluate(([m, a]) => {
+        const w = document.querySelector('#signHolder g[data-xf="price"]');
+        return !!w && (m !== w.getAttribute("transform") || !previewMotionOK());
+      }, [midway, after]));
+      await page.click('.fe-bar [data-act="cw"]');
+      await page.waitForTimeout(350);
+      await waitPreviewIdle();
+      ok("6.0: Turn right snaps to 15° steps", (await xf()).r % 15 === 0);
+      ok("6.0: a moved part prints: the sign's drawing carries the change and is valid XML", await page.evaluate(async () => {
+        const s = await renderSignSVG(App.typeId, App.spec, App.sizeId);
+        return /data-xf="price"/.test(s) && !new DOMParser().parseFromString(s, "image/svg+xml").querySelector("parsererror");
+      }));
+      await shot("33-free-edit");
+      await page.evaluate(() => setEditorTab("look"));
+      ok("6.0: the Look tab lists what was changed by hand, with Put it back", await page.evaluate(() => {
+        const s = document.querySelector("#secFree");
+        return !!s && !s.hidden && /Put it back/.test(s.textContent);
+      }));
+      await page.keyboard.press("ArrowRight");
+      await waitPreviewIdle();
+      ok("6.0: arrow keys nudge the selected part", (await xf()).x > after.x);
+      await page.keyboard.press("Delete");
+      await page.waitForFunction(() => App.spec.xf && App.spec.xf.price && App.spec.xf.price.off, null, { timeout: 3000 }).catch(() => {});
+      await waitPreviewIdle();
+      ok("6.0: Delete removes the part from the sign", await page.evaluate(() => !document.querySelector('#signHolder g[data-elem="price"]')));
+      await page.click(".toast-undo");
+      await waitPreviewIdle();
+      ok("6.0: Undo brings it back as it was", await page.evaluate(() => !!document.querySelector('#signHolder g[data-elem="price"]') && !App.spec.xf.price.off));
+      await page.click("#secFree .fe-row button");
+      await waitPreviewIdle();
+      ok("6.0: Put it back returns the part to its place", await page.evaluate(() => !App.spec.xf && document.querySelector("#secFree").hidden));
+      // an added text box: select, turn, remove
+      await page.evaluate(() => { setEditorTab("details"); App.spec.extras = [{ kind: "text", text: "NEW!", x: 0.55, y: 0.08, w: 0.3, h: 0.14, bg: "#111214", color: "#ffffff" }]; buildEditorFields(typeById("sale")); schedulePreview(); });
+      await waitPreviewIdle();
+      const eb = await mid('#signHolder g[data-extra="0"]');
+      await page.mouse.click(eb.x, eb.y);
+      await page.waitForSelector(".fe-bar");
+      await page.click('.fe-bar [data-act="cw"]');
+      await page.waitForTimeout(350);
+      await waitPreviewIdle();
+      ok("6.0: an added text box turns too", await page.evaluate(() => App.spec.extras[0].r === 15));
+      await page.keyboard.press("Escape");
+      ok("6.0: Esc lets go of the selection", !(await page.$(".fe-bar")) && !(await page.$("#signHolder .fe-ui")));
+      await page.mouse.click(eb.x, eb.y);
+      await page.keyboard.press("Delete");
+      await page.waitForFunction(() => !App.spec.extras, null, { timeout: 3000 }).catch(() => {});
+      ok("6.0: Delete removes an added box", await page.evaluate(() => !App.spec.extras));
+      await page.evaluate(() => feDeselect());
+    }
+    await page.click("#homeBtn");
 
     await shot("07-final");
     ok("no page errors during the run", pageErrors.length === 0, pageErrors.join(" | "));

@@ -9,9 +9,9 @@
 set -e
 cd "$(dirname "$0")"
 
-VERSION="5.5.0"
+VERSION="6.0.0"
 # One-line summary shown in the in-app update banner for older versions.
-NOTES="Ace Sign Studio 5.5: behind-the-scenes tidy-up. The app looks and works the same; its code is reorganized so new sign types are easier to add."
+NOTES="Ace Sign Studio 6.0: Home now asks what the sign is for and walks you to the right one. New Deal Builder for buy-this-get-that deals. Click any part of a sign to move, resize, turn or remove it, and retype any printed word. Regular Price is now called Standard."
 # Updates are served from the stable GitHub Release (CI uploads the exe +
 # this manifest there on every green build) — the exe is not in git.
 DL_BASE="https://github.com/codysuter/codysuter/releases/download/ace-sign-studio-windows"

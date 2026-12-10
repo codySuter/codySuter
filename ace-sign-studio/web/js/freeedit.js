@@ -119,7 +119,9 @@ function feBoxUI(host, b, u, o) {
   if (!o || o.handles !== false) {
     // the turn handle sits above the box, or below it when the part is
     // right at the top of the sheet (where it would be cut off)
-    const stem = 22 * u, y0 = o && o.below ? y + h : y, y1 = o && o.below ? y + h + stem : y - stem;
+    // ("in": no room on either side, so it sits just inside the top edge)
+    const stem = 22 * u, side = (o && o.below) || "";
+    const y0 = side === "below" ? y + h : y, y1 = side === "below" ? y + h + stem : side === "in" ? y + stem : y - stem;
     ui.appendChild(feMk("line", { x1: x + w / 2, y1: y0, x2: x + w / 2, y2: y1, "stroke-width": 1.4 * u }, "fe-stem"));
     const rot = feMk("circle", { cx: x + w / 2, cy: y1, r: 7.5 * u, "stroke-width": 2 * u }, "fe-handle fe-rot");
     rot.dataset.h = "rot";
@@ -148,13 +150,23 @@ function feDrawUI(live) {
   if (!node) return;
   const g = feGeom(svg);
   // keep the handle's side steady through a drag
-  if (!FE.drag || FE._below == null) FE._below = node.getBoundingClientRect().top - svg.getBoundingClientRect().top < 36;
+  if (!FE.drag || FE._below == null) {
+    const nr = node.getBoundingClientRect(), sr = svg.getBoundingClientRect();
+    FE._below = nr.top - sr.top >= 36 ? "" : sr.bottom - nr.bottom >= 36 ? "below" : "in";
+  }
   const below = FE._below;
   if (FE.sel.kind === "elem") {
     const w = feWrap(node);
     const v = live || feVals(FE.sel.key);
     w.setAttribute("transform", xfTransform(v, w._c.x, w._c.y, g.W, g.H));
-    feBoxUI(w, w._bb, g.k / v.s, { below });
+    // drawn on top of everything (a handle under a neighboring part could
+    // not be grabbed), in the wrapper's own coordinates
+    const ui = feBoxUI(svg, w._bb, g.k / v.s, { below });
+    const a = svg.getScreenCTM(), b = w.getScreenCTM();
+    if (a && b) {
+      const m = a.inverse().multiply(b);
+      ui.setAttribute("transform", `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`);
+    }
   } else {
     const x = App.spec.extras && App.spec.extras[FE.sel.i];
     if (!x) return;
@@ -255,7 +267,7 @@ function fePlaceBar() {
   // to the top of the preview area, so it never covers Add to Queue
   let top = r.top - bh - (FE._below ? 12 : 44);
   if (top < sr.top - bh - 4) {
-    top = r.bottom + (FE._below ? 44 : 14);
+    top = r.bottom + (FE._below === "below" ? 44 : 14);
     if (top + bh > sr.bottom) top = sr.top + 6;
   }
   top = Math.max(8, top);
