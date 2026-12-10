@@ -15,17 +15,29 @@ What changed in each release is in the in-app version history
 - **Search-box home.** The home page opens on one box: type a SKU, UPC,
   STIHL part number or model, or paste an acehardware.com link, and the
   right sign opens already filled in (a STIHL sign for STIHL items, a Sale
-  sign when the item is on sale, otherwise Regular). Plain words
+  sign when the item is on sale, otherwise Standard). Plain words
   ("cordless drill") list matching products from acehardware.com, plus the
   STIHL catalog for STIHL searches. A pasted list of SKUs opens Bulk add.
-  The sign-type cards and the store's favorites sit below the box. A small
+  Below the box a step-by-step picker asks what the sign is for (an
+  everyday price, a sale or deal, clearance, a message, STIHL), then which
+  kind, which product and what size, and opens the editor on that sign.
+  The full grid is folded away under "All sign types". A small
   dot beside the box shows whether lookups are working (see *Lookups*).
-- **17 sign types** in the Ace price-point formats: Regular, Sale, Percent
-  Off, BOGO Free, BOGO % Off, 2 for $X, Instant Savings, Buy 2 Get $X Off,
-  This Unit Only Clearance (Was/Now), Final Sale, Your Choice, Under $X,
-  Big Text, STIHL Clearance, **STIHL Product**, one Arrow sign with a
-  direction picker, and **Multi Product** (2–8 products, each in its own
-  style, on one 11×7 metal pallet sign).
+- **15 sign types** in the Ace price-point formats: Standard (the everyday
+  price), Sale, Percent Off, 2 for $X, Instant Savings, This Unit Only
+  Clearance (Was/Now), Final Sale, Your Choice, Under $X, Big Text, STIHL
+  Clearance, **STIHL Product**, one Arrow sign with a direction picker,
+  **Multi Product** (2–8 products, each in its own style, on one 11×7
+  metal pallet sign) and the **Deal Builder** (`web/js/promo.js`): a buy
+  part (one item, several items, or spend $N) plus a get part (free, % off,
+  $ off, set price), with per-item SKU lookups and photos. The older BOGO
+  Free, BOGO % Off and Buy 2 Get $X Off types are hidden from the menus but
+  still render for saved signs, bulk lists and Multi Product slots.
+- **Free editing on the preview** (`web/js/freeedit.js`): click any part to
+  select it, then move, resize, turn, line up or remove it. The change is
+  stored per part in `spec.xf` and applied by `render-custom.js`, so it
+  prints and exports exactly as shown. Fixed printed words (SALE, REG., …)
+  are retypable per sign through `spec.words`.
 - **STIHL Product signs** are priced at STIHL MSRP from the STIHL catalog
   bundled in the exe (`stihldata/catalog.json.gz`, MSRP only; Settings can
   import a newer STIHL price file). Saws get a price per bar length with
@@ -51,7 +63,7 @@ What changed in each release is in the in-app version history
   reopen and update it; copies counter, drag to reorder, tick signs to
   print just those, Undo instead of confirm dialogs. **Bulk add** pastes a
   list of SKUs (with a failure report and Retry). **↻ Prices** re-checks
-  every queued price and flips Regular↔Sale as items go on or off sale;
+  every queued price and flips Standard↔Sale as items go on or off sale;
   old prices are flagged before printing.
 - **Named batches** save the whole queue for recurring promos, and
   **✓ Check prices** compares every saved batch with today's prices.
@@ -159,7 +171,11 @@ search.go          home search (acehardware.com + STIHL catalog)
 stihl.go           STIHL catalog lookup;  stihlweb.go  stihlusa.com photos/promos
 update.go          self-update
 web/index.html     shell: nav, home, editor, queue rail, dialogs
-web/js/app.js      app logic;  search.js  home search;  queue.js  queue/batches/state
+web/js/app.js      start-up, nav, update banner;  gallery.js  home sign-type cards
+web/js/editor.js, editor-fields.js, editor-look.js, editor-inputs.js   the sign editor
+web/js/sizepicker.js  size tiles;  multiproduct.js  Multi Product cards;  preview.js  live preview
+web/js/queue-view.js  queue list;  batches.js  saved batches/history;  export.js  PDF export prompts
+web/js/settings.js  settings, bulk add, backup;  search.js  home search;  queue.js  queue/batches/state
 web/js/render-ace.js, render-custom.js, stihl.js   sign renderers
 web/js/signtypes.js  sign types and sizes;  layout.js  sheet packer;  pdf.js  PDF
 web/js/sync.js     multi-PC sync;  changelog.js  version history

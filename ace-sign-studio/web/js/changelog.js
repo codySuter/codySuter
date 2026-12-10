@@ -9,6 +9,28 @@
 
 const CHANGELOG = [
   {
+    version: "6.0.0",
+    date: "December 2026",
+    notes: [
+      "Home now asks what the sign is for (an everyday price, a sale or deal, clearance, a message, or STIHL) and walks you to the right sign in a few steps: which kind, which product, what size. The search box is still on top, and the full list is one click away under \"All sign types\".",
+      "New Deal Builder for promotions: buy one get one, buy 2 get 1 free, dollars off, buy these together and get that, free gift with purchase, spend and save. Pick what the customer buys and what they get, and the sign lays itself out. A line above the boxes reads the deal back in plain words.",
+      "Deals with several items give each item its own SKU lookup, name and photo.",
+      "Click any part of a sign in the preview (logo, photo, name, price, date tag, footer, or a text box or picture you added) to select it. Drag it to move it, drag a corner dot to resize it, drag the round handle to turn it. The small toolbar lines it up, turns it, puts it back, or removes it. Arrow keys nudge it and Delete removes it, with Undo.",
+      "Every printed word can be retyped, even the fixed ones like SALE, BUY ONE GET ONE or REG. Click the word on the sign, or open \"Change the printed words\". Clear the box to get the original word back.",
+      "\"Regular Price\" is now called \"Standard\".",
+      "The whole app moves more smoothly: choices deal in like cards, the one you pick pops, pop-ups spring open, parts lift while you drag them and settle when you let go, and Add to Queue gives a little burst. If Windows has animations turned off, the app stays still.",
+      "The BOGO Free, BOGO % Off and Buy 2 Get $ Off signs moved into the Deal Builder. Signs you already saved with them still open and print the same.",
+      "Dragging a part up or down in the preview used to resize it; it now moves it. Sizes are on the corner dots and on the Look tab.",
+    ],
+  },
+  {
+    version: "5.5.0",
+    date: "December 2026",
+    notes: [
+      "Behind-the-scenes tidy-up. Nothing looks or works differently; the app's code is reorganized so new sign types and promotions are quicker to add.",
+    ],
+  },
+  {
     version: "5.4.0",
     date: "December 2026",
     notes: [

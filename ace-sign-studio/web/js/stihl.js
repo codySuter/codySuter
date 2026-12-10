@@ -548,7 +548,7 @@ function stihlProductPlan(spec, W, H) {
   // --- info boxes along the bottom ---
   let hasBC = !!String(spec.barChain || "").trim() && !(spec.hide && spec.hide.barChain);
   let hasFits = !!String(spec.fits || "").trim() && !(spec.hide && spec.hide.fits);
-  const fitsTitle = STIHL_FITS_TITLES[spec.fitsTitle] || "FITS";
+  const fitsTitle = wd(spec, "fitsBoxTitle", STIHL_FITS_TITLES[spec.fitsTitle] || "FITS");
   const fitsName = `${fitsTitle.charAt(0)}${fitsTitle.slice(1).toLowerCase()} box`;
   const restH = contentBottom - y;
   const boxHFor = (bc, fits) => {
@@ -573,7 +573,7 @@ function stihlProductPlan(spec, W, H) {
   // Each box has to print its text at 7 pt or more; one that can't is left
   // off at this size (the other one then gets the whole width).
   let boxH = boxHFor(hasBC, hasFits);
-  const bcFits = (w, h) => h > 0 && stihlBarChainBox(left, 0, w, h, "BAR & CHAIN", spec.barChain, "barChain", true) > 0;
+  const bcFits = (w, h) => h > 0 && stihlBarChainBox(left, 0, w, h, wd(spec, "barChainTitle", "BAR & CHAIN"), spec.barChain, "barChain", true) > 0;
   const infoFits = (w, h) => h > 0 && stihlInfoBox(left, 0, w, h, fitsTitle, spec.fits, "fits", true) > 0;
   // the box height that prints its text at 7 pt (0 = it can't fit)
   // A FITS / COMES WITH box is a line or two: it may grow a little (up to
@@ -607,7 +607,7 @@ function stihlProductPlan(spec, W, H) {
   }
   if (boxH && hasBC && !hasFits) {
     // shrink the box to what the table needs
-    boxH = Math.max(Math.min(boxH, 24), stihlBarChainBox(left, 0, maxW, boxH, "BAR & CHAIN", spec.barChain, "barChain", true));
+    boxH = Math.max(Math.min(boxH, 24), stihlBarChainBox(left, 0, maxW, boxH, wd(spec, "barChainTitle", "BAR & CHAIN"), spec.barChain, "barChain", true));
   }
   return { small, frame, header, footer, cx, maxW, left, contentTop, contentBottom, contentH, gap, bandH,
     nameFit, nameY, detail, hasBC, hasFits, fitsTitle, boxH, midTop: y, leftOff };
@@ -626,8 +626,8 @@ AceRenderers.stihl_product = async (spec, W_in, H_in) => {
 
   // --- STIHL band ---
   markup += roundRect(left, contentTop, maxW, bandH, Math.min(8, bandH * 0.2), STIHL_ORANGE);
-  const bSize = Math.min(bandH * 0.7, fitTextSize("STIHL", "RobotoBlack", bandH * 0.7, maxW * 0.5));
-  markup += svgText(cx, contentTop + bandH / 2 + bSize * 0.36, "STIHL", "RobotoBlack", bSize, "#fff", { letterSpacing: (bSize * 0.08).toFixed(2) });
+  const bSize = Math.min(bandH * 0.7, fitTextSize(wd(spec, "brand", "STIHL"), "RobotoBlack", bandH * 0.7, maxW * 0.9));
+  markup += svgText(cx, contentTop + bandH / 2 + bSize * 0.36, wd(spec, "brand", "STIHL"), "RobotoBlack", bSize, "#fff", { letterSpacing: (bSize * 0.08).toFixed(2), word: "brand" });
 
   // --- name + features line ---
   if (P.nameFit) markup += nameBlock(cx, P.nameY, spec.name, maxW, P.nameFit.size).markup;
@@ -637,10 +637,10 @@ AceRenderers.stihl_product = async (spec, W_in, H_in) => {
     const by = contentBottom - boxH;
     if (P.hasBC && P.hasFits) {
       const bw = (maxW - gap) / 2;
-      markup += stihlBarChainBox(left, by, bw, boxH, "BAR & CHAIN", spec.barChain, "barChain");
+      markup += stihlBarChainBox(left, by, bw, boxH, wd(spec, "barChainTitle", "BAR & CHAIN"), spec.barChain, "barChain");
       markup += stihlInfoBox(left + bw + gap, by, bw, boxH, P.fitsTitle, spec.fits, "fits");
     } else if (P.hasBC) {
-      markup += stihlBarChainBox(left, by, maxW, boxH, "BAR & CHAIN", spec.barChain, "barChain");
+      markup += stihlBarChainBox(left, by, maxW, boxH, wd(spec, "barChainTitle", "BAR & CHAIN"), spec.barChain, "barChain");
     } else if (P.hasFits) {
       markup += stihlInfoBox(left, by, maxW, boxH, P.fitsTitle, spec.fits, "fits");
     }

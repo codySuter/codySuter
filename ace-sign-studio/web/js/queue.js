@@ -205,6 +205,7 @@ function queueItemTitle(q) {
       .filter(Boolean);
     return names.length ? names.join(" · ") : (t ? t.label : q.typeId);
   }
+  if (q.typeId === "promo") return promoTitle(q.spec) || t.label;
   return q.spec.name || q.spec.category || (t ? t.label : q.typeId);
 }
 

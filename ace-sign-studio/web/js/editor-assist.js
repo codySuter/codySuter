@@ -19,12 +19,14 @@ const money2 = (n) => "$" + n.toFixed(2);
 /* Is field `key` shown in this type's form for this spec (modes + hides)? */
 function fieldActive(t, spec, key) {
   if (spec.hide && spec.hide[key]) return false;
+  if (t.id === "promo") return t.fields.some((x) => x.key === key) && promoFieldActive(spec, key);
   return t.fields.some((x) => x.key === key && (!x.modes || x.modes.includes(spec.mode)));
 }
 
 /* Required-field problems, as [{key, msg}] in form order. The single
    source of truth behind validateSpec (which reports the first one). */
 function specProblems(t, spec) {
+  if (t.id === "promo") return promoProblems(spec).filter((p) => !(spec.hide && spec.hide[p.key]));
   const out = [];
   const need = (k) => fieldActive(t, spec, k);
   const blank = (k) => !String(spec[k] == null ? "" : spec[k]).trim();
@@ -47,7 +49,7 @@ function specProblems(t, spec) {
    Product sign. A missing name, photo or was price stays a soft heads-up.
    A part switched off on the Look tab is never required. Returns the
    first problem message, or null. */
-const ESSENTIAL_KEYS = new Set(["price", "percent", "savings", "setups", "category"]);
+const ESSENTIAL_KEYS = new Set(["price", "percent", "savings", "setups", "category", "spend", "buyItems", "getItems"]);
 function essentialProblem(t, spec) {
   if (!t) return null;
   spec = spec || {};

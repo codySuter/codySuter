@@ -46,23 +46,6 @@ function encodeBarcode(value) {
   return { modules, text, corrected };
 }
 
-/* Returns SVG inner markup (rects) for embedding into a sign SVG at (x,y). */
-function barcodeRects(value, x, y, widthPx, heightPx, fill) {
-  const enc = encodeBarcode(value);
-  if (!enc) return null;
-  const mw = widthPx / enc.modules.length;
-  let out = "";
-  let run = 0;
-  for (let i = 0; i <= enc.modules.length; i++) {
-    if (i < enc.modules.length && enc.modules[i] === "1") { run++; continue; }
-    if (run > 0) {
-      out += `<rect x="${(x + (i - run) * mw).toFixed(3)}" y="${y.toFixed(3)}" width="${(run * mw).toFixed(3)}" height="${heightPx.toFixed(3)}" fill="${fill || "#191919"}"/>`;
-      run = 0;
-    }
-  }
-  return { rects: out, text: enc.text, corrected: enc.corrected };
-}
-
 /* ---- Code 128 (subset B) — Ace SKUs are 4–9 digits, which UPC-A/EAN-13
    can't hold. Standard element-width table, values 0–105 + stop. ---- */
 const _C128 = ("212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 " +

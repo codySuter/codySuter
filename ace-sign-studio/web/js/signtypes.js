@@ -79,7 +79,7 @@ const F = {
 
 const SIGN_TYPES = [
   {
-    id: "regular", hideable: ["logo", "image", "name", "detail", "price", "sku"], group: "Price & Promo", label: "Regular Price",
+    id: "regular", hideable: ["logo", "image", "name", "detail", "price", "sku"], group: "Price & Promo", label: "Standard",
     note: "The everyday price, with a photo",
     fields: [F.sku, F.name, F.detail, F.price, F.unit, F.image],
     render: (spec, w, h) => AceRenderers.regular(spec, w, h),
@@ -146,6 +146,49 @@ const SIGN_TYPES = [
     scaleLabels: { price: "Offer block" },
     render: (spec, w, h) => AceRenderers.buy_get_off(spec, w, h),
     sample: { name: "Clark+Kensington Paint Gallons", qty: 2, savings: "10" },
+  },
+  {
+    // 6.0 promotion designer: any buy-this-get-that deal from three plain
+    // choices (see promo.js). `when` shows a field only while the deal
+    // uses it; the form rebuilds when a choice changes.
+    id: "promo", hideable: ["logo", "image", "name", "detail", "sku"], group: "Price & Promo", label: "Deal Builder",
+    note: "Buy this, get that: build any promotion",
+    fields: [
+      { key: "summary", kind: "dealSummary" },
+      { key: "mode", kind: "seg", label: "1 · The customer buys", def: "item", options: [
+        { value: "item", label: "One item" },
+        { value: "items", label: "Items together" },
+        { value: "spend", label: "Spend an amount" },
+      ] },
+      Object.assign({}, F.sku, { when: (s) => s.mode === "item" }),
+      Object.assign({}, F.name, { when: (s) => s.mode === "item" }),
+      { key: "buyQty", kind: "int", label: "How many they buy", def: 1, min: 1, max: 99, when: (s) => s.mode === "item" },
+      { key: "buyItems", kind: "dealItems", label: "The items they buy together", min: 2, max: 4, when: (s) => s.mode === "items" },
+      { key: "spend", kind: "money", label: "They spend at least", when: (s) => s.mode === "spend" },
+      Object.assign({}, F.name, { label: "On what? (optional, like All Weber grills)", multiline: false, optional: true, when: (s) => s.mode === "spend" }),
+      { key: "getKind", kind: "seg", label: "2 · They get", def: "free", options: (s) => [
+        { value: "free", label: "Free" },
+        { value: "pct", label: "Percent off" },
+        { value: "off", label: "Dollars off" },
+      ].concat(s.mode === "spend" ? [] : [{ value: "price", label: "Special price" }]) },
+      { key: "getWhat", kind: "seg", label: "On what?", when: (s) => promoWhatChoices(s.mode, s.getKind).length > 1, options: (s) => promoWhatChoices(s.mode, s.getKind).map((v) => ({
+        value: v,
+        label: v === "deal" ? (s.mode === "items" ? "These items" : s.buyQty > 1 ? "Those items" : "This item") : v === "same" ? "Another one of it" : "A different item",
+      })) },
+      { key: "getQty", kind: "int", label: "How many they get", def: 1, min: 1, max: 99, when: (s) => s.getWhat !== "deal" },
+      Object.assign({}, F.percent, { when: (s) => s.getKind === "pct" }),
+      Object.assign({}, F.savings, { label: "Dollars off", when: (s) => s.getKind === "off" }),
+      Object.assign({}, F.price, { label: "Special price", when: (s) => s.getKind === "price" }),
+      { key: "getItems", kind: "dealItems", label: "The item they get", min: 1, max: 3, when: (s) => s.getWhat === "other" },
+      { key: "limit", kind: "text", label: "3 · Limit (optional)", optional: true, placeholder: "Like: Limit 2 per customer", chips: ["Limit 1 per customer", "Limit 2 per customer", "While supplies last"] },
+      { key: "note", kind: "text", label: "Fine print (optional)", optional: true, placeholder: "Like: Of equal or lesser value" },
+      Object.assign({}, F.detail, { when: (s) => s.mode === "item" }),
+      Object.assign({}, F.image, { when: (s) => s.mode === "item" }),
+      F.dates,
+    ],
+    scaleLabels: { price: "The offer", image: "Photos" },
+    render: (spec, w, h) => AceRenderers.promo(spec, w, h),
+    sample: { name: "Ace Wild Bird Food 20 lb.", mode: "item", buyQty: 2, getKind: "free", getWhat: "same", getQty: 1 },
   },
   {
     id: "was_now", hideable: ["logo", "image", "name", "detail", "sku"], group: "Price & Promo", label: "This Unit Only Clearance",
@@ -263,28 +306,28 @@ const SIGN_TYPES = [
   },
   {
     id: "arrow_up", family: "arrow", dir: "up", hideable: ["logo", "image", "name", "detail", "price", "sku"], group: "Product Pointers", label: "Arrow Up",
-    note: "Regular price + big arrow up to the product",
+    note: "Standard price + big arrow up to the product",
     fields: [F.sku, F.name, F.detail, F.price, F.unit, F.image],
     render: (spec, w, h) => AceRenderers.arrow_up(spec, w, h),
     sample: { name: "DeWalt 20V MAX Drill/Driver Kit", price: "129.00", sku: "2837301" },
   },
   {
     id: "arrow_down", family: "arrow", dir: "down", hideable: ["logo", "image", "name", "detail", "price", "sku"], group: "Product Pointers", label: "Arrow Down",
-    note: "Regular price + big arrow down to the product",
+    note: "Standard price + big arrow down to the product",
     fields: [F.sku, F.name, F.detail, F.price, F.unit, F.image],
     render: (spec, w, h) => AceRenderers.arrow_down(spec, w, h),
     sample: { name: "DeWalt 20V MAX Drill/Driver Kit", price: "129.00", sku: "2837301" },
   },
   {
     id: "arrow_left", family: "arrow", dir: "left", hideable: ["logo", "image", "name", "detail", "price", "sku"], group: "Product Pointers", label: "Arrow Left",
-    note: "Regular price + big arrow left to the product",
+    note: "Standard price + big arrow left to the product",
     fields: [F.sku, F.name, F.detail, F.price, F.unit, F.image],
     render: (spec, w, h) => AceRenderers.arrow_left(spec, w, h),
     sample: { name: "DeWalt 20V MAX Drill/Driver Kit", price: "129.00", sku: "2837301" },
   },
   {
     id: "arrow_right", family: "arrow", dir: "right", hideable: ["logo", "image", "name", "detail", "price", "sku"], group: "Product Pointers", label: "Arrow Right",
-    note: "Regular price + big arrow right to the product",
+    note: "Standard price + big arrow right to the product",
     fields: [F.sku, F.name, F.detail, F.price, F.unit, F.image],
     render: (spec, w, h) => AceRenderers.arrow_right(spec, w, h),
     sample: { name: "DeWalt 20V MAX Drill/Driver Kit", price: "129.00", sku: "2837301" },
@@ -312,6 +355,10 @@ const typeById = (id) => SIGN_TYPES.find((t) => t.id === id) || null;
    older versions keep working). The four pointer arrows are one "Arrow"
    sign with a direction picker. The nav and gallery show one entry per
    family — its first member — and the editor switches members in place. */
+/* 6.0: these three still open, print, bulk-add and sit in Multi Product
+   signs exactly as before, but the menus offer the Deal Builder instead
+   (it makes the same signs and every variation of them). */
+const LEGACY_MENU_TYPES = new Set(["bogo_free", "bogo_percent", "buy_get_off"]);
 const SIGN_FAMILIES = {
   arrow: { label: "Arrow Sign", note: "A price with a big arrow pointing at the item", pick: "Arrow points",
     members: [["arrow_up", "↑ Up"], ["arrow_down", "↓ Down"], ["arrow_left", "← Left"], ["arrow_right", "→ Right"]] },
@@ -320,6 +367,7 @@ const SIGN_FAMILIES = {
 function menuTypes() {
   const seen = new Set();
   return SIGN_TYPES.filter((t) => {
+    if (LEGACY_MENU_TYPES.has(t.id)) return false;
     if (!t.family) return true;
     if (seen.has(t.family)) return false;
     seen.add(t.family);
@@ -336,8 +384,9 @@ const MULTI_MIN_PRODUCTS = 2, MULTI_MAX_PRODUCTS = 8;
 
 /* Sign types a Multi Product cell may use: every standard type. */
 function multiChildTypes() {
-  // the STIHL sign's price table and info boxes need a sign of their own
-  return SIGN_TYPES.filter((t) => t.id !== "multi" && t.id !== "stihl_product");
+  // the STIHL sign's price table and info boxes need a sign of their own,
+  // and so do the Deal Builder's item rows
+  return SIGN_TYPES.filter((t) => t.id !== "multi" && t.id !== "stihl_product" && t.id !== "promo");
 }
 
 /* 5.2: a STIHL Product sign can't sit in a Multi Product cell (its price
@@ -404,6 +453,7 @@ function applyTemplateProduct(p) {
   set("sale", { price: now, regPrice: was });
   set("percent_off", { percent: "25" });
   set("bogo_free", {});
+  set("promo", { mode: "item", buyQty: 2, getKind: "free", getWhat: "same", getQty: 1 });
   set("bogo_percent", { percent: "50" });
   set("two_for", { qty: 2, price: Math.max(1, Math.round(price * 0.8)) + ".00" });
   set("instant_savings", { price: now, regPrice: was, savings: String(Math.max(1, Math.round(was - now))) });
@@ -433,8 +483,41 @@ function sizesForType(t) {
   if (t.sizes) return t.sizes.map(sizeById);
   return SIZES;
 }
-function defaultSizeForType(t) {
-  return sizeById(t.defaultSize || "letter-l");
+
+/* ---------- retypable printed words (6.0) ----------
+   The fixed words each premade sign prints, as [key, label, original].
+   The original may be a function of the spec (BUY TWO GET follows "How
+   many"). spec.words[key] replaces one; blank puts the original back.
+   `long: true` words are several lines (one per line in a text box). */
+const SIGN_WORDS = {
+  sale: [["sale", "Black tag", "SALE"], ["each", "Word under the cents", "each"], ["reg", "Before the regular price", "REG."]],
+  percent_off: [["upTo", "Line above the percent", "UP TO"], ["off", "After the percent", "OFF"]],
+  bogo_free: [["buy", "First line", "BUY ONE"], ["get", "Second line", "GET ONE"], ["free", "Big word", "FREE"]],
+  bogo_percent: [["buy", "First line", "BUY ONE"], ["get", "Second line", "GET ONE"], ["off", "After the percent", "OFF"]],
+  two_for: [["sale", "Black tag", "SALE"]],
+  instant_savings: [["rewards", "Top line", "ACE REWARDS EXCLUSIVE*"], ["save", "Save word", "SAVE"], ["instantly", "Under the save word", "INSTANTLY"],
+    ["each", "Word under the cents", "each"], ["reg", "Before the regular price", "REG."]],
+  buy_get_off: [["buyGet", "Top line", (s) => `BUY ${({ 2: "TWO", 3: "THREE", 4: "FOUR", 5: "FIVE" })[parseInt(s.qty, 10)] || String(s.qty || "TWO")} GET`], ["off", "After the amount", "OFF"]],
+  was_now: [["unitOnly", "Black tag", "THIS UNIT ONLY"], ["was", "Before the old price", "WAS"], ["now", "Before the new price", "NOW"], ["noReturns", "Small line at the bottom", "No returns"]],
+  final_sale: [["final", "First big word", "FINAL"], ["sale", "Second big word", "SALE"], ["each", "Word under the cents", "each"]],
+  your_choice: [["your", "First line in the circle", "YOUR"], ["choice", "Second line in the circle", "CHOICE"]],
+  under_amount: [["under", "Middle word in the circle", "UNDER"]],
+  stihl_clearance: [["banner", "Red banner", "STIHL CLEARANCE"], ["was", "Before the old price", "WAS"], ["now", "Before the new price", "NOW"],
+    ["policy", "Small print at the bottom (one line each)", () => STIHL_POLICY.join("\n"), { long: true }]],
+  stihl_product: [["brand", "Orange band", "STIHL"], ["barChainTitle", "First box title", "BAR & CHAIN"],
+    ["fitsBoxTitle", "Second box title", (s) => STIHL_FITS_TITLES[s.fitsTitle] || "FITS"]],
+};
+function signWords(typeId, spec) {
+  const list = SIGN_WORDS[typeId] || (typeof promoWords === "function" && typeId === "promo" ? promoWords(spec || {}) : []);
+  return list.map(([key, label, def, o]) => ({ key, label, def: typeof def === "function" ? def(spec || {}) : def, long: !!(o && o.long) }));
+}
+/* Set or clear one retyped word on a spec (blank or the original = clear). */
+function setSignWord(typeId, spec, key, value) {
+  const w = signWords(typeId, spec).find((x) => x.key === key);
+  const v = String(value == null ? "" : value).trim();
+  const words = Object.assign({}, spec.words);
+  if (!v || (w && v === w.def)) delete words[key]; else words[key] = v;
+  if (Object.keys(words).length) spec.words = words; else delete spec.words;
 }
 
 /* ---------- per-field visibility toggles ----------

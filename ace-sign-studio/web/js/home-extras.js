@@ -106,7 +106,7 @@ const HomeExtras = {
 
   /* ---------- first-run tips ---------- */
   TIPS: [
-    { title: "Search for the item or pick a sign", body: "Type a SKU or a few words in the search box, or choose a sign type below." },
+    { title: "Search for the item or pick a sign", body: "Type a SKU or a few words in the search box, or answer the questions below to build a sign step by step." },
     { title: "Check the sign", body: "The preview shows exactly what prints. Fix anything in the boxes on the left." },
     { title: "Add to Queue, then Print All", body: "Collect your signs on the right, then print them together on as few sheets as possible." },
   ],
@@ -243,7 +243,7 @@ const HomeExtras = {
     const head = el("div", "hx-td-head");
     head.innerHTML = `<span class="hx-td-ico" aria-hidden="true">!</span><h3>Signs to take down</h3><span class="hx-td-count">${list.length}</span>`;
     host.appendChild(head);
-    host.appendChild(el("p", "hx-td-intro", "These sales are over. Take the sign down, and put up a regular price sign if the item is still on the shelf."));
+    host.appendChild(el("p", "hx-td-intro", "These sales are over. Take the sign down, and put up a Standard sign if the item is still on the shelf."));
     const rows = el("div", "hx-td-rows");
     for (const it of list) {
       const row = el("div", "hx-td-row");
@@ -254,9 +254,9 @@ const HomeExtras = {
           <div class="hx-td-meta">${esc(this.typeLabel(it.typeId))} sign${it.inMulti ? " (on a multi-product sign)" : ""}${sku ? ` · SKU ${esc(sku)}` : ""}</div>
         </div>
         <span class="hx-td-ended">Ended ${esc(this.fmtDay(it.end))}</span>`;
-      const make = el("button", "btn btn-primary btn-sm hx-td-make", "Make regular sign");
+      const make = el("button", "btn btn-primary btn-sm hx-td-make", "Make Standard sign");
       make.type = "button";
-      make.title = "Opens a Regular Price sign for this item. Check it, then Add to Queue.";
+      make.title = "Opens a Standard sign for this item. Check it, then Add to Queue.";
       make.onclick = () => this.makeRegular(it);
       const dis = el("button", "btn btn-ghost btn-sm hx-td-dismiss", "Dismiss");
       dis.type = "button";
