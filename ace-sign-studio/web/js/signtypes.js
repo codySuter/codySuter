@@ -80,14 +80,14 @@ const F = {
 const SIGN_TYPES = [
   {
     id: "regular", hideable: ["logo", "image", "name", "detail", "price", "sku"], group: "Price & Promo", label: "Regular Price",
-    note: "Everyday price with photo",
+    note: "The everyday price, with a photo",
     fields: [F.sku, F.name, F.detail, F.price, F.unit, F.image],
     render: (spec, w, h) => AceRenderers.regular(spec, w, h),
     sample: { name: "DeWalt 20V MAX Drill/Driver Kit", price: "129.00", sku: "2837301" },
   },
   {
     id: "sale", hideable: ["logo", "image", "name", "detail", "price", "regPrice", "sku"], group: "Price & Promo", label: "Sale",
-    note: "SALE chip + sale price + reg price",
+    note: "The item is on sale (shows the regular price crossed out)",
     fields: [F.sku, F.name, F.detail, Object.assign({}, F.price, { label: "Sale price" }), F.regPrice, F.unit, F.image, F.dates],
     scaleLabels: { price: "Prices" },
     render: (spec, w, h) => AceRenderers.sale(spec, w, h),
@@ -95,7 +95,7 @@ const SIGN_TYPES = [
   },
   {
     id: "percent_off", hideable: ["logo", "image", "name", "detail", "sku"], group: "Price & Promo", label: "Percent Off",
-    note: "Big 00% OFF block",
+    note: "Take a percent off, like 25% off",
     fields: [F.sku, F.name, F.detail, F.percent, F.upTo, F.image, F.dates],
     scaleLabels: { price: "Percent block" },
     render: (spec, w, h) => AceRenderers.percent_off(spec, w, h),
@@ -103,7 +103,7 @@ const SIGN_TYPES = [
   },
   {
     id: "bogo_free", hideable: ["logo", "image", "name", "detail", "sku"], group: "Price & Promo", label: "BOGO Free",
-    note: "Buy one get one FREE",
+    note: "Buy one, get one free",
     fields: [F.sku, F.name, F.detail, F.image, F.dates],
     scaleLabels: { price: "BOGO block" },
     render: (spec, w, h) => AceRenderers.bogo_free(spec, w, h),
@@ -111,7 +111,7 @@ const SIGN_TYPES = [
   },
   {
     id: "bogo_percent", hideable: ["logo", "image", "name", "detail", "sku"], group: "Price & Promo", label: "BOGO % Off",
-    note: "Buy one get one 00% off",
+    note: "Buy one, get a second one at a percent off",
     fields: [F.sku, F.name, F.detail, F.percent, F.image, F.dates],
     scaleLabels: { price: "BOGO block" },
     render: (spec, w, h) => AceRenderers.bogo_percent(spec, w, h),
@@ -119,7 +119,7 @@ const SIGN_TYPES = [
   },
   {
     id: "two_for", hideable: ["logo", "image", "name", "detail", "sku"], group: "Price & Promo", label: "2 for $X",
-    note: "Multi-buy price (2/$00)",
+    note: "Buy several for one price, like 2 for $10",
     fields: [F.sku, F.name, F.detail, F.qty2, Object.assign({}, F.price, { label: "Price for the group", help: "The total for all of them, e.g. 2 for $9.00." }), F.image, F.dates],
     scaleLabels: { price: "2-for price" },
     render: (spec, w, h) => AceRenderers.two_for(spec, w, h),
@@ -127,7 +127,7 @@ const SIGN_TYPES = [
   },
   {
     id: "instant_savings", hideable: ["logo", "image", "name", "detail", "price", "regPrice", "sku"], group: "Price & Promo", label: "Instant Savings",
-    note: "Ace Rewards exclusive savings",
+    note: "Savings for Ace Rewards members",
     fields: [
       F.sku, F.name, F.detail,
       Object.assign({}, F.price, { label: "Sale price" }),
@@ -141,7 +141,7 @@ const SIGN_TYPES = [
   },
   {
     id: "buy_get_off", hideable: ["logo", "image", "name", "detail", "sku"], group: "Price & Promo", label: "Buy 2 Get $X Off",
-    note: "Buy two get $00 off",
+    note: "Buy two (or more) and get dollars off",
     fields: [F.sku, F.name, F.detail, F.qty2, Object.assign({}, F.savings, { label: "Dollars off", help: "Taken off when they buy that many." }), F.image, F.dates],
     scaleLabels: { price: "Offer block" },
     render: (spec, w, h) => AceRenderers.buy_get_off(spec, w, h),
@@ -149,7 +149,7 @@ const SIGN_TYPES = [
   },
   {
     id: "was_now", hideable: ["logo", "image", "name", "detail", "sku"], group: "Price & Promo", label: "This Unit Only Clearance",
-    note: "Was/now price — no returns",
+    note: "One marked-down unit, with was and now prices",
     fields: [
       F.sku, F.name, F.detail,
       Object.assign({}, F.regPrice, { label: "Was price", optional: false }),
@@ -163,7 +163,7 @@ const SIGN_TYPES = [
   },
   {
     id: "final_sale", hideable: ["logo", "image", "name", "detail", "price", "sku"], group: "Price & Promo", label: "Final Sale",
-    note: "FINAL SALE — *No returns",
+    note: "Last chance price, no returns",
     fields: [
       F.sku, F.name, F.detail,
       Object.assign({}, F.price, { label: "Final price" }),
@@ -175,7 +175,7 @@ const SIGN_TYPES = [
   },
   {
     id: "your_choice", hideable: ["logo", "image", "name", "detail", "sku"], group: "Price & Promo", label: "Your Choice",
-    note: "Red circle — your choice $00",
+    note: "Pick any item from a group for one price",
     fields: [F.sku, F.name, F.detail, F.price, F.image, F.dates],
     scaleLabels: { price: "Price circle" },
     render: (spec, w, h) => AceRenderers.your_choice(spec, w, h),
@@ -183,7 +183,7 @@ const SIGN_TYPES = [
   },
   {
     id: "under_amount", hideable: ["logo"], group: "Price & Promo", label: "Under $X",
-    note: "Category under a dollar amount",
+    note: "A whole group of items under a price, like under $10",
     fields: [F.category, Object.assign({}, F.price, { label: "Under this amount" }), F.dates],
     scaleLabels: { price: "Under $ block" },
     render: (spec, w, h) => AceRenderers.under_amount(spec, w, h),
@@ -195,7 +195,7 @@ const SIGN_TYPES = [
     // "message" = a message sign with an optional small line, no price.
     // Fields tagged with `modes` show only in the matching style.
     id: "big_text", hideable: ["logo", "image", "price", "sku"], group: "Specialty", label: "Big Text",
-    note: "Giant text — as a price sign or a message",
+    note: "Big words, with or without a price",
     fields: [
       { key: "mode", kind: "seg", label: "Style", def: "priced", options: [
         { value: "priced", label: "Text + price" },
@@ -213,7 +213,7 @@ const SIGN_TYPES = [
   },
   {
     id: "stihl_clearance", noLogo: true, hideable: ["image", "sku"], group: "Specialty", label: "STIHL Clearance",
-    note: "Loud clearance sign + shop-inspected policy",
+    note: "A STIHL unit on clearance",
     fields: [
       { key: "mode", kind: "seg", label: "Pricing", def: "now", options: [
         { value: "now", label: "Clearance price" },
@@ -234,7 +234,7 @@ const SIGN_TYPES = [
     // a price per setup (bar length, kit), the bar & chain it runs, and what
     // it fits / works with. A STIHL lookup fills it all (stihl.js).
     id: "stihl_product", noLogo: true, hideable: ["image", "barChain", "fits", "sku"], group: "Specialty", label: "STIHL Product",
-    note: "Price per bar length, bar & chain, what it fits",
+    note: "A STIHL item with its prices, bar and chain",
     fields: [
       Object.assign({}, F.sku, { label: "SKU, STIHL part # or model", help: "Ace SKU, STIHL part number, UPC or a model like MS 271 — prices, bar & chain and what fits fill in from STIHL" }),
       Object.assign({}, F.name, { label: "Machine / product name" }),
@@ -297,7 +297,7 @@ const SIGN_TYPES = [
     // price, a sale and a percent-off can share one holder. Pinned to the
     // 11×7 holder: the cell layout is designed for that sheet.
     id: "multi", hideable: ["logo"], group: "Specialty", label: "Multi Product",
-    note: "2–8 products on one 11×7 sign — each in its own sign style",
+    note: "2 to 8 items on one 11×7 sign",
     sizes: ["holder-11x7"], defaultSize: "holder-11x7",
     fields: [{ key: "products", kind: "products", label: "Products" }],
     render: (spec, w, h) => AceRenderers.multi(spec, w, h),
@@ -313,7 +313,7 @@ const typeById = (id) => SIGN_TYPES.find((t) => t.id === id) || null;
    sign with a direction picker. The nav and gallery show one entry per
    family — its first member — and the editor switches members in place. */
 const SIGN_FAMILIES = {
-  arrow: { label: "Arrow Sign", note: "Price + a big arrow pointing at the product", pick: "Arrow points",
+  arrow: { label: "Arrow Sign", note: "A price with a big arrow pointing at the item", pick: "Arrow points",
     members: [["arrow_up", "↑ Up"], ["arrow_down", "↓ Down"], ["arrow_left", "← Left"], ["arrow_right", "→ Right"]] },
 };
 /* The types to list in the nav/gallery: one per family. */
@@ -340,6 +340,21 @@ function multiChildTypes() {
   return SIGN_TYPES.filter((t) => t.id !== "multi" && t.id !== "stihl_product");
 }
 
+/* 5.2: a STIHL Product sign can't sit in a Multi Product cell (its price
+   table and boxes need a whole sign). Carried into Multi, it becomes a
+   Regular Price product — or a Sale one when its first price row has a
+   promo — keeping the SKU, name, features line and photo. */
+function stihlToMultiProduct(spec) {
+  const s = Object.assign({}, spec || {});
+  const rows = Array.isArray(s.setups) ? s.setups : [];
+  const row = rows.find((r) => r && r.on !== false && String(r.price || "").trim());
+  const reg = row ? String(row.price).trim() : String(s.price || "").trim();
+  const promo = row ? String(row.sale || "").trim() : "";
+  for (const k of ["setups", "barChain", "fits", "fitsTitle"]) delete s[k];
+  if (promo && reg) return { typeId: "sale", spec: Object.assign(s, { price: promo, regPrice: reg }) };
+  return { typeId: "regular", spec: Object.assign(s, { price: reg }) };
+}
+
 /* The renderable products of a multi spec: {typeId, spec} pairs with a
    registered (non-multi) type, capped at the sheet's maximum. Unknown
    types fall back to Regular Price rather than dropping the product. */
@@ -348,10 +363,11 @@ function normalizeMultiProducts(spec) {
   return list
     .filter((p) => p && typeof p === "object")
     .slice(0, MULTI_MAX_PRODUCTS)
-    .map((p) => ({
-      typeId: typeById(p.typeId) && p.typeId !== "multi" ? p.typeId : "regular",
-      spec: p.spec && typeof p.spec === "object" ? p.spec : {},
-    }));
+    .map((p) => {
+      const spec = p.spec && typeof p.spec === "object" ? p.spec : {};
+      if (p.typeId === "stihl_product") return stihlToMultiProduct(spec);
+      return { typeId: typeById(p.typeId) && p.typeId !== "multi" ? p.typeId : "regular", spec };
+    });
 }
 
 /* Every sign type that shows a SKU can also print it as a barcode, and a

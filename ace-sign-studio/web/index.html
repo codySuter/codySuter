@@ -19,10 +19,11 @@
   <div class="spacer"></div>
   <div class="store-line" id="storeLineTop">Snyder's Ace Hardware · Media, PA</div>
   <button class="icon-btn" id="navToggleBtn" title="Show the list of sign types" aria-controls="nav" aria-expanded="false">☰ Sign types</button>
-  <button class="icon-btn" id="homeBtn" title="All sign types">⌂ Home</button>
-  <button class="icon-btn" id="batchesBtn" title="Save or load a named set of signs">🗂 Batches</button>
-  <button class="icon-btn" id="historyBtn" title="What was printed, with one-click restore">🕘 History</button>
-  <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings"><span class="ib-gear" aria-hidden="true">⚙</span></button>
+  <button class="icon-btn" id="homeBtn" title="All sign types">⌂<span class="ib-label"> Home</span></button>
+  <button class="icon-btn" id="batchesBtn" title="Save or load a named set of signs">🗂<span class="ib-label"> Batches</span></button>
+  <button class="icon-btn" id="historyBtn" title="What was printed, with one-click restore">🕘<span class="ib-label"> History</span></button>
+  <button class="icon-btn" id="settingsBtn" title="Settings"><span class="ib-gear" aria-hidden="true">⚙</span><span class="ib-label"> Settings</span></button>
+  <button class="icon-btn queue-toggle" id="queueToggleBtn" title="Show the print queue" aria-controls="queueRail" aria-expanded="false"><span>Queue (<span class="qt-n">0</span>)</span></button>
 </header>
 
 <div class="update-bar" id="updateBar">
@@ -63,13 +64,13 @@
 
   <main class="work" id="work"></main>
 
-  <aside class="queue">
+  <aside class="queue" id="queueRail">
     <div class="queue-head">
       <h2>Print Queue</h2>
       <span class="queue-count" id="queueCount">0</span>
       <div class="mini">
         <button class="mini-btn" id="bulkOpenBtn" title="Paste a list of SKUs and add them all at once">＋ Bulk add</button>
-        <button class="mini-btn" id="refreshPricesBtn" title="Re-check store prices for queued signs">↻ Prices</button>
+        <button class="mini-btn" id="refreshPricesBtn" title="Re-check store prices for queued signs">Check prices</button>
         <button class="mini-btn" id="clearQueueBtn">Clear</button>
       </div>
     </div>
@@ -81,6 +82,7 @@
       </details>
     </div>
     <div class="queue-foot">
+      <div class="q-hint" id="queueTickHint" hidden>Tick signs to print just those</div>
       <div class="sel-bar" id="selBar" style="display:none"><span id="selBarText"></span> <button type="button" class="link" id="selClearBtn">clear selection</button></div>
       <div class="row">
         <button class="btn btn-primary" id="printAllBtn" disabled>🖨 Print All</button>
@@ -88,6 +90,7 @@
       </div>
     </div>
   </aside>
+  <div class="queue-backdrop" id="queueBackdrop"></div>
 </div>
 
 <!-- Batch price check report -->
@@ -96,7 +99,7 @@
     <div class="modal-head"><h3>Batch price check</h3><button class="modal-close">✕</button></div>
     <div class="modal-body">
       <div id="priceCheckBody"></div>
-      <div class="actions" style="position:static;background:none">
+      <div class="actions actions-static">
         <button class="btn btn-primary" id="priceCheckQueueBtn" style="display:none">＋ Queue updated signs</button>
       </div>
     </div>
@@ -111,7 +114,7 @@
       <div class="bulk-inner">
         <textarea id="bulkSkus" data-autofocus placeholder="Paste SKUs from anywhere — one per line, comma separated, or a whole spreadsheet column. Runs of 4+ digits are detected."></textarea>
         <div class="bulk-meta">
-          <select class="f-select" id="bulkType" style="flex:1"></select>
+          <select class="f-select flex-1" id="bulkType"></select>
         </div>
         <input type="hidden" id="bulkSize">
         <div id="bulkSizePicker"></div>
@@ -119,7 +122,7 @@
         <div class="bulk-meta">
           <label class="bulk-copies-label">Copies <input type="number" id="bulkCopies" class="f-input bulk-copies" min="1" max="99" value="1"></label>
           <span class="bulk-count" id="bulkCount"></span>
-          <button class="btn btn-primary btn-sm" id="bulkAddBtn" style="margin-left:auto">Look Up &amp; Add All</button>
+          <button class="btn btn-primary btn-sm" id="bulkAddBtn" data-push-right>Look Up &amp; Add All</button>
         </div>
         <div class="bulk-progress" id="bulkProgress"><i></i></div>
         <div class="bulk-report" id="bulkReport"></div>
@@ -139,20 +142,20 @@
       <label class="f-check"><input type="checkbox" id="setBatchPriceCheck"> At launch, check saved batches for price changes and offer reprints</label>
       <label class="f-label">Sync between computers</label>
       <label class="f-check"><input type="checkbox" id="setSyncOn"> Share saved batches &amp; print history with the other store computers</label>
-      <div class="f-row" style="margin-top:6px">
+      <div class="f-row mt-6">
         <input class="f-input" id="setSyncName" placeholder="This computer's name (e.g. Front Desk)">
       </div>
       <div class="f-help">Works out of the box — the store's sync connection is built into the app. The print queue stays per-computer; save it as a batch to hand it to another PC.</div>
-      <div class="f-help" id="syncStatus" style="font-weight:600"></div>
+      <div class="f-help" id="syncStatus" data-strong></div>
       <label class="f-label">STIHL prices</label>
-      <div class="f-help" id="stihlStatus" style="font-weight:600">Loading…</div>
-      <div class="f-row" style="align-items:center;margin-top:6px">
-        <button class="btn btn-secondary" id="stihlImportBtn" style="flex:0 0 auto">Import STIHL price file…</button>
-        <button class="btn btn-ghost btn-sm" id="stihlResetBtn" style="flex:0 0 auto;display:none">Use the built-in prices</button>
+      <div class="f-help" id="stihlStatus" data-strong>Loading…</div>
+      <div class="f-row f-row-center mt-6">
+        <button class="btn btn-secondary" id="stihlImportBtn" data-noflex>Import STIHL price file…</button>
+        <button class="btn btn-ghost btn-sm" id="stihlResetBtn" data-noflex style="display:none">Use the built-in prices</button>
       </div>
-      <input type="file" id="stihlFile" accept=".csv,text/csv" style="display:none">
+      <input type="file" id="stihlFile" accept=".csv,text/csv" hidden>
       <div class="f-help">STIHL items are priced at STIHL's MSRP. When STIHL sends a new Dealer Price File (.csv), import it here. Your cost (Dealer Price) is removed on import and never shows on a sign. Do this on each store computer.</div>
-      <details class="bulk-box" id="advancedSettings" style="margin-top:8px">
+      <details class="bulk-box mt-8" id="advancedSettings">
         <summary>Advanced — store, printer &amp; sync setup</summary>
         <div class="bulk-inner">
           <label class="f-label">Ace store number (acehardware.com purchase location)</label>
@@ -167,31 +170,28 @@
           <input class="f-input" id="setTemplateSku">
           <div class="f-help">The product whose photo &amp; price fill the sign previews in the gallery (default 81995 — Ace Premium Wild Bird Food 20 lb). Looked up live at launch and cached.</div>
           <label class="f-label">Backup</label>
-          <div class="f-row" style="align-items:center">
-            <button class="btn btn-secondary" id="backupExportBtn" style="flex:0 0 auto">Export backup</button>
-            <button class="btn btn-secondary" id="backupImportBtn" style="flex:0 0 auto">Import backup</button>
-            <span class="f-help" style="margin:0;flex:1">Queue, batches, history &amp; settings to a file.</span>
+          <div class="f-row f-row-center">
+            <button class="btn btn-secondary" id="backupExportBtn" data-noflex>Export backup</button>
+            <button class="btn btn-secondary" id="backupImportBtn" data-noflex>Import backup</button>
+            <span class="f-help f-help-inline">Queue, batches, history &amp; settings to a file.</span>
           </div>
-          <input type="file" id="backupFile" accept="application/json,.json" style="display:none">
+          <input type="file" id="backupFile" accept="application/json,.json" hidden>
           <label class="f-label">Diagnostics</label>
-          <div class="f-row" style="align-items:center">
-            <button class="btn btn-secondary" id="copyDiagBtn" style="flex:0 0 auto">Copy diagnostics</button>
-            <span class="f-help" style="margin:0;flex:1">Copies version, settings and the last lookup log to paste into a message when something's off. No tokens included.</span>
+          <div class="f-row f-row-center">
+            <button class="btn btn-secondary" id="copyDiagBtn" data-noflex>Copy diagnostics</button>
+            <span class="f-help f-help-inline">Copies version, settings and the last lookup log to paste into a message when something's off. No tokens included.</span>
           </div>
         </div>
       </details>
       <label class="f-label">Updates</label>
-      <div class="f-row" style="align-items:center">
-        <button class="btn btn-secondary" id="settingsUpdateBtn" style="flex:0 0 auto">Check for updates</button>
-        <span class="f-help" id="settingsUpdateStatus" style="margin:0;flex:1"></span>
+      <div class="f-row f-row-center">
+        <button class="btn btn-secondary" id="settingsUpdateBtn" data-noflex>Check for updates</button>
+        <span class="f-help f-help-inline" id="settingsUpdateStatus"></span>
       </div>
-      <details class="bulk-box" style="margin-top:8px">
+      <details class="bulk-box mt-8">
         <summary>What's new — version history</summary>
         <div class="bulk-inner"><div class="changelog" id="changelogList"></div></div>
       </details>
-      <div class="actions" style="position:static;background:none">
-        <button class="btn btn-primary" id="settingsSave">Save</button>
-      </div>
     </div>
   </div>
 </div>
@@ -213,9 +213,23 @@
     <div class="modal-body">
       <div id="staleIntro" class="stale-intro"></div>
       <div class="stale-list" id="staleList"></div>
-      <div class="actions" style="position:static;background:none">
+      <div class="actions actions-static">
         <button class="btn btn-primary" id="staleRefreshBtn">Refresh prices, then print</button>
         <button class="btn btn-secondary" id="staleProceedBtn">Print anyway</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Unfinished signs before printing (5.2) -->
+<div class="modal-back" id="unfinishedModal">
+  <div class="modal">
+    <div class="modal-head"><h3>Finish these signs first?</h3><button class="modal-close">✕</button></div>
+    <div class="modal-body">
+      <div id="unfinishedIntro" class="stale-intro"></div>
+      <div class="stale-list" id="unfinishedList"></div>
+      <div class="actions actions-static">
+        <button class="btn btn-secondary" id="unfinishedProceedBtn">Print anyway</button>
       </div>
     </div>
   </div>
@@ -224,12 +238,12 @@
 <!-- Saved batches -->
 <div class="modal-back" id="batchModal">
   <div class="modal">
-    <div class="modal-head"><h3>Saved batches</h3><button class="btn btn-ghost btn-sm" id="priceCheckBtn" style="margin-left:auto" title="Check every saved batch against today's store prices">✓ Check prices</button><button class="modal-close" style="margin-left:0">✕</button></div>
+    <div class="modal-head"><h3>Saved batches</h3><button class="btn btn-ghost btn-sm" id="priceCheckBtn" data-push-right title="Check every saved batch against today's store prices">✓ Check prices</button><button class="modal-close modal-close-tight">✕</button></div>
     <div class="modal-body">
       <label class="f-label">Save the current queue as a batch</label>
       <div class="f-row">
         <input class="f-input" id="batchName" data-autofocus placeholder="e.g. Spring Grill Sale">
-        <button class="btn btn-primary btn-sm" id="batchSaveBtn" style="flex:none">Save</button>
+        <button class="btn btn-primary btn-sm" id="batchSaveBtn" data-noflex>Save</button>
       </div>
       <div class="f-help" id="batchSaveHint"></div>
       <div class="batch-list" id="batchList"></div>
@@ -250,7 +264,7 @@
 
 <div id="toastHost" role="status" aria-live="polite"></div>
 
-<iframe id="printFrame" style="position:fixed;right:0;bottom:0;width:0;height:0;border:0" title="print"></iframe>
+<iframe id="printFrame" class="print-frame" title="print"></iframe>
 
 <!-- jsPDF + svg2pdf are only needed at Print/Save-PDF time; they are loaded
      on demand (see ensurePdfLibs in js/pdf.js) so they don't block startup. -->
@@ -271,6 +285,8 @@
 <script src="js/editor-assist.js"></script>
 <script src="js/editor-custom.js"></script>
 <script src="js/search.js"></script>
+<script src="js/lookuphealth.js"></script>
+<script src="js/home-extras.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

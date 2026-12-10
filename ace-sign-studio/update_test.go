@@ -224,8 +224,58 @@ func TestApplyUpdateRejectsForeignDownloadURL(t *testing.T) {
 	}
 }
 
+// withReleaseVersion makes the test binary (a plain `go test` build, so a dev
+// build) behave like a build.sh-stamped release for the duration of a test.
+func withReleaseVersion(t *testing.T, v string) {
+	t.Helper()
+	old := appVersion
+	appVersion = v
+	t.Cleanup(func() { appVersion = old })
+}
+
+// An unstamped build must never offer or apply an update: its placeholder
+// version is older than every release, so it would replace the developer's
+// binary with the published exe.
+func TestDevBuildNeverSelfUpdates(t *testing.T) {
+	withReleaseVersion(t, devVersion)
+	srv := newUpdateServer(t, "99.0.0", []byte("NEWER"), false)
+
+	rec := httptest.NewRecorder()
+	handleUpdateCheck(rec, httptest.NewRequest(http.MethodGet, "/api/update/check", nil))
+	var st updateStatus
+	if err := json.NewDecoder(rec.Body).Decode(&st); err != nil {
+		t.Fatal(err)
+	}
+	if st.Available || st.CanApply {
+		t.Errorf("dev build offered an update: %+v", st)
+	}
+	if st.Error == "" {
+		t.Error("dev build should say why updates are off")
+	}
+
+	rec = httptest.NewRecorder()
+	handleUpdateApply(rec, httptest.NewRequest(http.MethodPost, "/api/update/apply", nil))
+	var res map[string]any
+	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
+		t.Fatal(err)
+	}
+	if res["ok"] != false || srv.downloads != 0 {
+		t.Errorf("dev build applied an update: %v (downloads %d)", res, srv.downloads)
+	}
+}
+
+func TestIsDevBuild(t *testing.T) {
+	for v, want := range map[string]bool{devVersion: true, "": true, "5.1.0": false, "5.1.0-dev": true} {
+		withReleaseVersion(t, v)
+		if got := isDevBuild(); got != want {
+			t.Errorf("isDevBuild() with appVersion %q = %v, want %v", v, got, want)
+		}
+	}
+}
+
 // handleUpdateCheck must not offer an update it would then refuse to install.
 func TestUpdateCheckIgnoresManifestPointingElsewhere(t *testing.T) {
+	withReleaseVersion(t, "5.1.0")
 	us := &updateServer{}
 	mux := http.NewServeMux()
 	us.Server = httptest.NewServer(mux)
@@ -254,6 +304,7 @@ func TestUpdateCheckIgnoresManifestPointingElsewhere(t *testing.T) {
 }
 
 func TestUpdateCheckReportsNoUpdateForSameVersion(t *testing.T) {
+	withReleaseVersion(t, "5.1.0")
 	newUpdateServer(t, appVersion, []byte("same"), false)
 	rec := httptest.NewRecorder()
 	handleUpdateCheck(rec, httptest.NewRequest(http.MethodGet, "/api/update/check", nil))

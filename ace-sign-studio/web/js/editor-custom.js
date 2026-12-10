@@ -13,8 +13,12 @@ const ARRANGE_TYPES = new Set([
   "regular", "sale", "percent_off", "bogo_free", "bogo_percent", "two_for", "instant_savings",
   "buy_get_off", "was_now", "final_sale", "your_choice", "arrow_up", "arrow_down", "arrow_left", "arrow_right",
 ]);
+/* "" (no spec.arrange, also how every sign saved before 5.2 reads) is
+   Automatic: photo left on landscape sizes, on top on portrait ones.
+   "photo-top" keeps the photo on top even on a landscape size. */
 const ARRANGEMENTS = [
-  { id: "", label: "Photo on top" },
+  { id: "", label: "Automatic" },
+  { id: "photo-top", label: "Photo on top" },
   { id: "photo-left", label: "Photo left" },
   { id: "photo-right", label: "Photo right" },
 ];
@@ -70,11 +74,13 @@ function buildLayoutSection(t, host) {
   const spec = App.spec;
   if (ARRANGE_TYPES.has(t.id)) {
     body.appendChild(labelEl("Arrangement"));
-    body.appendChild(segRow(ARRANGEMENTS, spec.arrange || "", (id) => {
+    body.appendChild(segRow(ARRANGEMENTS, spec.arrange === "auto" ? "" : spec.arrange || "", (id) => {
       if (id) spec.arrange = id; else delete spec.arrange;
       rebuild();
     }));
-    body.appendChild(el("div", "f-help", spec.image ? "Where the photo sits next to the name and price." : "Side-by-side arrangements need a product photo."));
+    body.appendChild(el("div", "f-help", spec.image
+      ? "Where the photo sits. Automatic puts it on the left on wide sizes, so the price gets the whole right side, and on top on tall sizes."
+      : "Side-by-side arrangements need a product photo."));
   }
   body.appendChild(labelEl("Sign color"));
   const accent = (spec.style && spec.style.accent) || "#D40029";

@@ -26,6 +26,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   await restoreState();
   renderQueue();
   refreshFavStrip(); // favorites arrive with the saved state, after first paint
+  if (window.HomeExtras) HomeExtras.afterRestore(); // text size, tips, recent/take-down on Home
   ensureFontsLoaded().then(() => {
     buildGalleryThumbs();
   });
@@ -113,6 +114,9 @@ function initModalKeys() {
       const z = (m) => parseInt(getComputedStyle(m).zIndex, 10) || 0;
       open.reduce((a, b) => (z(b) >= z(a) ? b : a)).classList.remove("show");
       e.preventDefault();
+    } else if (document.body.classList.contains("queue-open")) {
+      setQueueOpen(false);
+      $("#queueToggleBtn").focus({ preventScroll: true });
     } else if (document.body.classList.contains("nav-open")) {
       setNavOpen(false);
       $("#navToggleBtn").focus({ preventScroll: true });
@@ -293,13 +297,8 @@ function buildNav() {
     nav.appendChild(s);
     return s;
   };
-  const home = sec("Ace Sign Studio");
-  const homeBtn = el("button", "nav-item", "⌂ All sign types");
-  homeBtn.title = "Gallery & previews";
-  homeBtn.onclick = showGallery;
-  homeBtn.id = "nav-home";
-  home.appendChild(homeBtn);
-
+  // (5.4) no "All sign types" entry: the top bar's Home button does that,
+  // and on Home this list is hidden (the grid shows every sign)
   for (const g of groups) {
     const s = sec(g);
     for (const t of menuTypes().filter((x) => x.group === g)) {
@@ -356,6 +355,7 @@ function navCompact() {
   return App.view === "editor" && window.innerWidth < 1400;
 }
 function applyNavMode() {
+  document.body.classList.toggle("home-view", App.view === "gallery");
   const was = document.body.classList.contains("nav-compact");
   const now = navCompact();
   document.body.classList.toggle("nav-compact", now);
@@ -383,6 +383,7 @@ function initNavDrawer() {
     e.stopPropagation();
     const open = !document.body.classList.contains("nav-open");
     setNavOpen(open);
+    if (open) setQueueOpen(false);
     if (!open) return;
     // the current sign type is in view when the drawer opens
     const nav = $("#nav");
@@ -399,6 +400,33 @@ function initNavDrawer() {
     if (document.body.classList.contains("nav-open") && !e.target.closest("#nav")) setNavOpen(false);
   });
   window.addEventListener("resize", applyNavMode);
+  initQueueDrawer();
+}
+
+/* 5.4: under 1200px wide the print queue becomes a drawer from the
+   right, opened by "Queue (n)" in the top bar (Esc or the shaded
+   backdrop closes it). Print All / Save PDF live inside it. */
+function queueDrawerMode() { return window.innerWidth < 1200; }
+function setQueueOpen(open) {
+  const on = !!open && queueDrawerMode();
+  document.body.classList.toggle("queue-open", on);
+  const b = $("#queueToggleBtn");
+  if (b) b.setAttribute("aria-expanded", String(on));
+}
+function initQueueDrawer() {
+  const b = $("#queueToggleBtn");
+  if (!b) return;
+  b.onclick = (e) => {
+    e.stopPropagation();
+    setNavOpen(false);
+    setQueueOpen(!document.body.classList.contains("queue-open"));
+  };
+  $("#queueBackdrop").onclick = () => setQueueOpen(false);
+  // opening a queued sign to edit it closes the drawer, so the editor shows
+  $("#queueItems").addEventListener("click", (e) => {
+    if (e.target.closest(".q-main") && !e.target.closest(".q-sel, .q-actions")) setQueueOpen(false);
+  });
+  window.addEventListener("resize", () => { if (!queueDrawerMode()) setQueueOpen(false); });
 }
 
 /* Small sample SVG thumbnails in nav + gallery. */
@@ -503,10 +531,13 @@ function showGallery() {
     </div>`;
   buildHomeSearch($("#homeSearch"));
   buildFavoritesStrip($("#favStrip"));
+  if (window.HomeExtras) HomeExtras.renderHome($("#homeSearch")); // tips, recent signs, take-down list
   $("#favStrip").dataset.sig = favStripSig();
   const g = $("#gallery");
-  menuTypes().forEach((t, i) => {
+  homeOrderTypes().forEach((t, i) => {
     const card = el("button", "g-card");
+    card.dataset.type = t.id;
+    if (t.family) card.dataset.family = t.family;
     card.style.setProperty("--i", String(Math.min(i, 10)));
     card.innerHTML = `<div class="g-prev" id="g-prev-${t.id}"></div><div class="g-label">${esc(menuLabel(t))}</div><div class="g-note">${esc(menuNote(t) || "")}</div>`;
     const cached = _thumbCache.get(t.id);
@@ -525,6 +556,14 @@ function showGallery() {
   });
   work.scrollTop = keepScroll; // card heights are fixed, so this lands exactly
   buildGalleryThumbs();
+}
+
+/* Home grid order (5.4): the signs the store makes most come first. */
+const HOME_FIRST = ["regular", "sale", "was_now", "big_text", "stihl_product"];
+function homeOrderTypes() {
+  const all = menuTypes();
+  const first = HOME_FIRST.map((id) => all.find((t) => t.id === id)).filter(Boolean);
+  return first.concat(all.filter((t) => !first.includes(t)));
 }
 
 async function buildGalleryThumbs() {
@@ -558,6 +597,11 @@ function showEditor(typeId, opts) {
   App.userPickedType = true;
   if (!t.sizes && !SIZES.some((s) => s.id === App.sizeId)) App.sizeId = "letter-l";
   if (t.sizes && !t.sizes.includes(App.sizeId)) App.sizeId = t.defaultSize;
+  // 5.2: each sign type opens at the size last picked for it on this computer
+  if (!App.editingUid && typeId !== prevTypeId) {
+    const mem = (Settings.get().lastSizes || {})[typeId];
+    if (mem && sizesForType(t).some((s) => s.id === mem)) App.sizeId = mem;
+  }
   // keep shared fields (sku/name/image/price) when switching types;
   // while editing a queued sign the spec is taken verbatim (no batch dates)
   const keep = App.spec || {};
@@ -577,6 +621,11 @@ function showEditor(typeId, opts) {
         const carried = prevTypeId && prevTypeId !== "multi" && typeById(prevTypeId) &&
           (String(single.sku || "").trim() || String(single.name || "").trim());
         products = carried ? [{ typeId: prevTypeId, spec: single }] : [];
+        if (carried && prevTypeId === "stihl_product") {
+          products = [stihlToMultiProduct(single)];
+          const to = products[0].typeId === "sale" ? "Sale" : "Regular Price";
+          App._mpNote = { i: 0, text: `Switched to ${to} — STIHL signs can't go on a Multi Product sign.` };
+        }
       }
       App._multiParked = null;
       App.spec = { products };
@@ -588,6 +637,7 @@ function showEditor(typeId, opts) {
       delete App.spec.products;
     }
   }
+  if (t.id !== "multi") App._mpNote = null;
   if (t.family) (App._familyLast || (App._familyLast = {}))[t.family] = t.id;
   markActiveNav();
   applyNavMode();
@@ -640,11 +690,17 @@ function showEditor(typeId, opts) {
   if (!o.keepPlace) work.scrollTop = 0;
   buildSizeChips(t);
   buildEditorFields(t);
-  // Add / Print are never blocked: the sign goes out exactly as the
-  // preview shows it. Unfinished-looking fields are only marked, with a
-  // heads-up next to the confirmation.
+  // 5.2: a sign missing its essentials (price, Big Text words, Multi
+  // products) is not added — the fields are marked and the reason shows
+  // by the button. Anything softer (no name, no photo) is still added as
+  // the preview shows it, with a heads-up.
   $("#addQueueBtn").onclick = () => {
     const note = markProblems(t);
+    const block = essentialProblem(t, App.spec);
+    if (block) {
+      showMsg("editorMsg", "err", `Not added yet: ${block.replace(/\.$/, "")}. Fill in the field marked in red, then try again.`);
+      return;
+    }
     if (App.editingUid) {
       const uid = App.editingUid;
       // the updated row flashes once on the final redraw (after edit mode ends)
@@ -687,6 +743,12 @@ function showEditor(typeId, opts) {
     if (on) more.setAttribute("aria-busy", "true");
     else more.removeAttribute("aria-busy");
   };
+  // ⋯ Print / Save PDF of just this sign: unfinished → the same
+  // Fix / Print anyway box as the queue
+  const unfinishedGate = (go, label) => {
+    if (!validateSpec(t, App.spec)) return go();
+    promptUnfinished([{ typeId: t.id, spec: App.spec }], go, () => markProblems(t), label);
+  };
   const printOne = async () => {
     markProblems(t);
     showMsg("editorMsg", "busy", "Preparing print…");
@@ -723,8 +785,8 @@ function showEditor(typeId, opts) {
       b.onclick = (ev) => { ev.stopPropagation(); closeBatchPickMenu(); fn(); };
       menu.appendChild(b);
     };
-    entry("🖨 Print just this sign", printOne);
-    entry("Save this sign as a PDF", pdfOne);
+    entry("🖨 Print just this sign", () => unfinishedGate(printOne, "Print anyway"));
+    entry("Save this sign as a PDF", () => unfinishedGate(pdfOne, "Save PDF anyway"));
     document.body.appendChild(menu);
     _pickMenuEl = menu;
     markMenuAnchor(menu, anchor);
@@ -885,6 +947,23 @@ function startEditQueueItem(uid) {
   showEditor(item.typeId);
 }
 
+/* 5.4: an empty sign shows faded sample words and a sample price, so the
+   preview isn't a blank sheet — on screen only. Print, PDF and the queue
+   always use the real spec (they never call this). */
+const GHOST_KEYS = ["sku", "name", "price", "percent", "savings", "regPrice", "detail", "image"];
+function previewGhostSpec(t, spec, hide) {
+  const off = { spec, on: false };
+  if (!t || t.id === "multi" || t.id.startsWith("stihl")) return off;
+  if (GHOST_KEYS.some((k) => String(App.spec[k] == null ? "" : App.spec[k]).trim())) return off;
+  const has = (k) => t.fields.some((f) => f.key === k) && !(hide && hide[k]);
+  const g = Object.assign({}, spec);
+  if (has("name")) g.name = t.id === "big_text" ? "Your message here" : "Product name";
+  const smp = t.sample || {};
+  if (has("price")) g.price = t.family === "arrow" && smp.price ? smp.price : "19.99";
+  for (const k of ["percent", "savings", "regPrice"]) if (has(k) && smp[k]) g[k] = smp[k];
+  return { spec: g, on: true };
+}
+
 function currentRenderSpec() {
   const spec = Object.assign({}, App.spec);
   const hide = spec.hide;
@@ -925,6 +1004,7 @@ function buildSizeChips(t) {
   if (!sizes.some((s) => s.id === App.sizeId)) App.sizeId = sizes[0].id;
   buildSizePicker(wrap, sizes, App.sizeId, (id) => {
     App.sizeId = id;
+    Settings.set({ lastSizes: Object.assign({}, Settings.get().lastSizes, { [t.id]: id }) });
     buildSizeChips(t);
     schedulePreview();
   });
@@ -1332,6 +1412,10 @@ function buildEditorFields(t) {
       box.appendChild(lab);
       continue;
     }
+    if (f.key === "barChain" && t.id === "stihl_product") {
+      buildBarChainEditor(f, fieldBox(f, dest));
+      continue;
+    }
     const box = fieldBox(f, dest);
     box.appendChild(labelEl(f.label));
     let wrap = null, inp;
@@ -1422,6 +1506,118 @@ function lookGroup(id, title, help) {
   return { d, body };
 }
 
+/* ---------- STIHL Bar & Chain table (5.3) ----------
+   A small table (Item · Price · Ace SKU · STIHL #) instead of typing
+   "18" bar · $58.99 · SKU 7027332 · MFG 3003 812 3317" lines by hand. It
+   reads and writes the same stored text, one line per row, so the sign,
+   saved batches and older queues are unchanged. Text the table can't
+   show as rows opens as plain text instead (with a way back). */
+function barChainRows(text) {
+  const rows = [];
+  for (const raw of String(text || "").split(/\n+/)) {
+    const l = raw.trim();
+    if (!l) continue;
+    const r = { name: "", price: "", sku: "", mfg: "" };
+    const rest = [];
+    for (const part of l.split(/\s+·\s+/)) {
+      let m;
+      if (!r.price && (m = /^\$\s?(\d[\d,]*(?:\.\d{1,2})?)$/.exec(part))) r.price = m[1];
+      else if (!r.sku && (m = /^SKU\s+(\S+)$/i.exec(part))) r.sku = m[1];
+      else if (!r.mfg && (m = /^MFG\s+(.+)$/i.exec(part))) r.mfg = m[1];
+      else rest.push(part);
+    }
+    if (rest.length > 1) return null; // not one item per line: keep it as text
+    r.name = rest[0] || "";
+    rows.push(r);
+  }
+  return rows;
+}
+function barChainText(rows) {
+  return rows
+    .map((r) => {
+      const price = String(r.price || "").trim().replace(/^\$/, "");
+      return [String(r.name || "").trim(), price ? "$" + price : "", String(r.sku || "").trim() ? "SKU " + r.sku.trim() : "",
+        String(r.mfg || "").trim() ? "MFG " + r.mfg.trim() : ""].filter(Boolean).join(" · ");
+    })
+    .filter(Boolean)
+    .join("\n");
+}
+function buildBarChainEditor(f, box) {
+  box.innerHTML = "";
+  box.appendChild(labelEl(f.label));
+  // rows being typed (blank ones too) survive a redraw of this box
+  const cur = String(App.spec.barChain || "");
+  const kept = App._bcState && App._bcState.text === cur ? App._bcState.rows : null;
+  const parsed = kept || barChainRows(cur);
+  const save = (txt) => { App.spec.barChain = txt; App._bcState = { rows: parsed, text: txt }; schedulePreview(); };
+  if (!parsed || App._barChainAsText) {
+    // plain text (what older versions used)
+    const ta = el("textarea", "f-textarea");
+    ta.value = App.spec.barChain || "";
+    ta.dataset.field = "barChain";
+    ta.addEventListener("input", () => save(ta.value));
+    box.appendChild(ta);
+    box.appendChild(el("div", "f-help", "One line each. Leave blank for no box."));
+    const back = el("button", "link bc-mode", "Edit as a table");
+    back.type = "button";
+    back.onclick = () => {
+      if (!barChainRows(App.spec.barChain)) { back.textContent = "Put one item on each line first"; return; }
+      App._barChainAsText = false;
+      buildBarChainEditor(f, box);
+    };
+    box.appendChild(back);
+    return;
+  }
+  const rows = parsed;
+  if (!rows.length) rows.push({ name: "", price: "", sku: "", mfg: "" });
+  App._bcState = { rows, text: cur };
+  const tbl = el("div", "bc-table");
+  tbl.setAttribute("role", "table");
+  const head = el("div", "bc-row bc-head");
+  head.setAttribute("role", "row");
+  for (const h of ["Item", "Price", "Ace SKU", "STIHL #", ""]) head.appendChild(el("span", null, h));
+  tbl.appendChild(head);
+  const commit = () => save(barChainText(rows));
+  rows.forEach((r, i) => {
+    const row = el("div", "bc-row");
+    row.setAttribute("role", "row");
+    row.dataset.row = String(i);
+    for (const [k, ph, mode] of [["name", "Item, like 18\" bar", "text"], ["price", "Price", "decimal"], ["sku", "Ace SKU", "numeric"], ["mfg", "STIHL #", "text"]]) {
+      const inp = inputEl("text", r[k] || "", ph);
+      inp.className = "f-input bc-" + k;
+      inp.inputMode = mode;
+      inp.setAttribute("aria-label", { name: "Item", price: "Price", sku: "Ace SKU", mfg: "STIHL part number" }[k] + ` (row ${i + 1})`);
+      inp.addEventListener("input", () => { r[k] = inp.value; commit(); });
+      row.appendChild(inp);
+    }
+    const rm = el("button", "q-btn bc-remove", "✕");
+    rm.type = "button";
+    rm.title = "Remove this row";
+    rm.setAttribute("aria-label", `Remove row ${i + 1}`);
+    rm.onclick = () => { rows.splice(i, 1); commit(); buildBarChainEditor(f, box); };
+    row.appendChild(rm);
+    tbl.appendChild(row);
+  });
+  box.appendChild(tbl);
+  const foot = el("div", "bc-foot");
+  const add = el("button", "btn btn-ghost btn-sm bc-add", "＋ Add a row");
+  add.type = "button";
+  add.onclick = () => {
+    rows.push({ name: "", price: "", sku: "", mfg: "" });
+    // an empty row isn't saved to the sign until something is typed in it
+    buildBarChainEditor(f, box);
+    const last = box.querySelector(".bc-row:last-child .bc-name");
+    if (last) last.focus();
+  };
+  foot.appendChild(add);
+  const asText = el("button", "link bc-mode", "Edit as text");
+  asText.type = "button";
+  asText.onclick = () => { App._barChainAsText = true; buildBarChainEditor(f, box); };
+  foot.appendChild(asText);
+  box.appendChild(foot);
+  box.appendChild(el("div", "f-help", "Leave the table empty for no box."));
+}
+
 /* ---------- Parts of the sign ----------
    One row per part: show/hide, smaller/bigger, and a Move pad that folds
    out. Replaces three separate lists (show-on-sign chips, size sliders,
@@ -1444,7 +1640,11 @@ function buildPartsSection(t, host) {
 
 function partRows(t) {
   const hideable = new Set((t.hideable || []));
-  const rows = scalablesForType(t).map((p) => ({ label: p.label, scaleKey: p.key, hideKey: hideable.has(p.key) ? p.key : null }));
+  // 5.2: one row per part — the "SKU & footer" size row also carries the
+  // SKU's show/hide switch (they were two rows naming the same thing)
+  const HIDE_ALIAS = { footer: "sku" };
+  const hideFor = (k) => (hideable.has(k) ? k : hideable.has(HIDE_ALIAS[k]) ? HIDE_ALIAS[k] : null);
+  const rows = scalablesForType(t).map((p) => ({ label: p.label, scaleKey: p.key, hideKey: hideFor(p.key) }));
   const used = new Set(rows.map((r) => r.hideKey).filter(Boolean));
   for (const h of togglesForType(t)) if (!used.has(h.key)) rows.push({ label: h.label, scaleKey: null, hideKey: h.key });
   // top-to-bottom, the way the parts sit on a sign
@@ -1919,6 +2119,7 @@ function buildProductCard(t, p, i) {
   const products = App.spec.products;
   if (!typeById(p.typeId) || p.typeId === "multi") p.typeId = "regular";
   if (!p.spec || typeof p.spec !== "object") p.spec = {};
+  if (p.typeId === "stihl_product") Object.assign(p, stihlToMultiProduct(p.spec));
   const st = typeById(p.typeId);
   const card = el("div", "mp-card");
   card.dataset.product = String(i);
@@ -1941,7 +2142,12 @@ function buildProductCard(t, p, i) {
     }
     sel.appendChild(og);
   }
-  sel.onchange = () => { p.typeId = sel.value; rebuildProductCard(t, p, i); schedulePreview(); };
+  sel.onchange = () => {
+    p.typeId = sel.value;
+    if (App._mpNote && App._mpNote.i === i) App._mpNote = null; // they picked a style themselves
+    rebuildProductCard(t, p, i);
+    schedulePreview();
+  };
   head.appendChild(sel);
   const up = el("button", "q-btn mp-move mp-up", "▲");
   up.title = "Move this product earlier";
@@ -1965,6 +2171,7 @@ function buildProductCard(t, p, i) {
   head.appendChild(fold);
   card.appendChild(head);
   card.appendChild(summary);
+  if (App._mpNote && App._mpNote.i === i) card.appendChild(el("div", "mp-note", App._mpNote.text));
   const body = el("div", "mp-body");
   // the single form's fine-tune extras (unit, barcode, QR) fold into a
   // small per-card disclosure so four cards stay scannable
@@ -2102,10 +2309,7 @@ async function fillProductsFromSkus(t, text, status, btn) {
   lookupBusy(1);
   const failed = [];
   let done = 0;
-  const queue = work.slice();
-  const runOne = async () => {
-    const w = queue.shift();
-    if (!w) return;
+  const runOne = async (w) => {
     w.p.spec.sku = w.sku;
     try {
       const res = await fetch(`/api/lookup?q=${encodeURIComponent(w.sku)}&store=${encodeURIComponent(Settings.get().storeCode || "12180")}`).then((r) => r.json());
@@ -2113,9 +2317,8 @@ async function fillProductsFromSkus(t, text, status, btn) {
       else failed.push(w.sku);
     } catch (e) { failed.push(w.sku); }
     status.innerHTML = `<span class="spin"></span> Looking up ${++done}/${work.length}…`;
-    await runOne();
   };
-  try { await Promise.all(Array.from({ length: Math.min(3, work.length) }, runOne)); }
+  try { await runLimited(work, 3, runOne); }
   finally { lookupBusy(-1); }
   _mpPasteOpen = failed.length > 0 || extra > 0; // keep the box open when there's something to read
   buildEditorFields(t);
@@ -2345,6 +2548,12 @@ function showMsg(id, cls, text) {
   m.className = `msg show ${cls}`;
   m.textContent = text;
   if (cls === "busy") m.insertBefore(el("span", "spin"), m.firstChild);
+  // 5.2: the editor's note sits over the sign, right above Add to Queue,
+  // so it clears itself (a success quickly, a problem after a read)
+  clearTimeout(m._hide);
+  if (id === "editorMsg" && cls !== "busy") {
+    m._hide = setTimeout(() => m.classList.remove("show"), cls === "ok" ? 4000 : 9000);
+  }
 }
 
 /* "It worked" on a button: one ring spreads out from it. */
@@ -2363,7 +2572,9 @@ function pulseDone(btn, cls) {
 let _bumpAt = 0; // while a sign is flying in, the badge bumps when it lands
 function flyToQueue() {
   if (!previewMotionOK()) return; // WAAPI ignores the CSS reduce-motion rule
-  const src = $("#signHolder svg"), dst = $("#queueCount");
+  // (under 1200px the queue is a closed drawer: fly to its top-bar button)
+  const src = $("#signHolder svg");
+  const dst = queueDrawerMode() && !document.body.classList.contains("queue-open") ? $("#queueToggleBtn") : $("#queueCount");
   if (!src || !dst) return;
   const a = src.getBoundingClientRect(), b = dst.getBoundingClientRect();
   if (!a.width || !b.width || a.bottom < 0 || a.top > innerHeight) return;
@@ -2420,8 +2631,13 @@ async function runPreview() {
     const seq = ++App._previewSeq;
     await ensureFontsLoaded();
     const size = sizeById(App.sizeId);
-    const svg = await renderSignSVG(App.typeId, currentRenderSpec(), App.sizeId);
-    if (seq === App._previewSeq) setPreviewSVG(svg, size);
+    const ghost = previewGhostSpec(t, currentRenderSpec(), App.spec.hide);
+    const svg = await renderSignSVG(App.typeId, ghost.spec, App.sizeId);
+    if (seq === App._previewSeq) {
+      setPreviewSVG(svg, size);
+      const h = $("#signHolder");
+      if (h) h.classList.toggle("ghost-sample", ghost.on);
+    }
   } catch (e) {
     console.error(e);
   } finally {
@@ -2537,7 +2753,7 @@ function setPreviewSVG(svg, size) {
   // header, notes and buttons (measured, not guessed).
   const card = stage.closest(".preview-card");
   const chrome = card ? card.offsetHeight - stage.offsetHeight : 240;
-  const stacked = window.matchMedia("(max-width: 1080px)").matches;
+  const stacked = window.matchMedia("(max-width: 900px)").matches;
   const availH = Math.max(260, (stacked ? window.innerHeight * 0.55 : window.innerHeight - 56 - 36) - chrome - 28);
   const scale = Math.min(availW / (size.w * PPI), availH / (size.h * PPI), 1.6);
   const markup = svg.replace(/^<svg /, `<svg style="width:${size.w * PPI * scale}px;height:${size.h * PPI * scale}px" `);
@@ -2579,14 +2795,24 @@ function setPreviewSVG(svg, size) {
   attachPreviewDrag(holder);
   const meta = $("#previewMeta");
   if (meta) {
-    let txt = `${size.label.replace(/"/g, "″")} — prints at exact size · shown at ${(scale * 100).toFixed(0)}%`;
-    if (size.cut) txt += ` · cut on the dashed line, laminate, and it fits the ${size.w}×${size.h}″ holder`;
+    // 5.2: plain sentences, no percentages or jargon
+    const full = !size.cut && Math.max(size.w, size.h) >= 11 && Math.min(size.w, size.h) >= 8.5;
+    let txt = full ? "Prints on a full sheet." : `Prints ${size.w}×${size.h}″.`;
+    if (size.cut) txt += " Cut on the dashed line, then laminate.";
     if (!_elemDrag) {
       txt += App.typeId === "multi"
-        ? " · click any text to edit it · drag a product onto another to swap them"
-        : " · click any text to edit it · drag any element to resize it";
+        ? " Click any words on the sign to change them. Drag a product onto another to swap them."
+        : " Click any words on the sign to change them.";
     }
     meta.textContent = txt;
+    // 5.3: parts that can't print at a readable size are left off small signs
+    let leftOff = [];
+    try { if (typeof signLeftOff === "function") leftOff = signLeftOff(App.typeId, App.sizeId, App.spec) || []; } catch (e) { leftOff = []; }
+    if (leftOff.length) {
+      const note = el("span", "left-off-note", ` Left off at this size: ${leftOff.join(", ")}. Pick a bigger size to include it.`);
+      meta.appendChild(note);
+    }
+    meta.title = `Shown at ${(scale * 100).toFixed(0)}% of the printed size`;
   }
 }
 
@@ -3102,6 +3328,13 @@ function animateQueueRows(host, before) {
   if (known) {
     const firstNew = [...host.querySelectorAll(".q-item[data-uid]")].find((r) => !known.has(r.dataset.uid));
     if (firstNew) firstNew.scrollIntoView({ block: "nearest", behavior: motion ? "smooth" : "auto" });
+    // 5.2: a just-added row is tinted for a moment so staff see where it
+    // landed (a fade with motion on, a plain outline with it off)
+    for (const r of host.querySelectorAll(".q-item[data-uid]")) {
+      if (known.has(r.dataset.uid)) continue;
+      r.classList.add("q-added");
+      setTimeout(() => r.classList.remove("q-added"), 1800);
+    }
   }
   if (!motion) return;
   for (const r of host.querySelectorAll(".q-item[data-uid]")) {
@@ -3133,6 +3366,8 @@ function renderQueue() {
     count.classList.add("bump");
   }
   count.textContent = total;
+  const qtn = $("#queueToggleBtn .qt-n");
+  if (qtn) qtn.textContent = total;
   // selection can only reference rows that still exist
   for (const uid of [..._qSel]) if (!Queue.items.some((q) => q.uid === uid)) _qSel.delete(uid);
   if (!Queue.items.length) {
@@ -3182,7 +3417,11 @@ function renderQueue() {
     const pa = itemPriceAge(q);
     let badge = null;
     if (q.typeId === "was_now" && !String(q.spec.price || "").trim()) badge = ["q-warn", "needs Now price"];
-    else if (itemSkus(q).some((sku) => dupCounts[`${sku}|${q.sizeId}`] > 1)) badge = ["q-warn", "duplicate"];
+    else if (itemSkus(q).some((sku) => dupCounts[`${sku}|${q.sizeId}`] > 1)) {
+      // a calm grey note, not an alarm: doubles are often on purpose
+      const same = Math.max(...itemSkus(q).map((sku) => dupCounts[`${sku}|${q.sizeId}`] || 0));
+      badge = ["q-dup", `${same} the same`];
+    }
     else if (pa && pa.age != null && pa.age > 3) badge = ["q-stale", `price ${pa.age}d old`];
     else if (pa && pa.age == null) {
       // pre-2.1 items carry no lookup timestamp — call that out rather
@@ -3305,6 +3544,8 @@ function updateQueueButtons() {
     bar.style.display = nSel ? "" : "none";
     if (nSel) $("#selBarText").textContent = `${nSel} sign${nSel === 1 ? "" : "s"} selected —`;
   }
+  const hint = $("#queueTickHint");
+  if (hint) hint.hidden = !(Queue.items.length >= 2 && !nSel);
 }
 
 function clearQueueSelection() {
@@ -3425,11 +3666,8 @@ async function refreshQueuePrices() {
   btn.setAttribute("aria-busy", "true");
   let fin = 0;
   let done = 0, changed = 0, failed = 0;
-  const work = targets.slice();
-  const runOne = async () => {
-    const q = work.shift();
-    if (!q) return;
-    btn.textContent = `↻ ${++done}/${targets.length}`;
+  const runOne = async (q) => {
+    btn.textContent = `Checking ${++done}/${targets.length}`;
     const row = document.querySelector(`.q-item[data-uid="${CSS.escape(q.uid)}"]`);
     if (row) row.classList.add("q-checking");
     try {
@@ -3448,9 +3686,8 @@ async function refreshQueuePrices() {
     } catch (e) { failed++; }
     if (row) row.classList.remove("q-checking");
     btn.style.setProperty("--p", (++fin / targets.length * 100) + "%");
-    await runOne();
   };
-  await Promise.all(Array.from({ length: Math.min(4, targets.length) }, runOne));
+  await runLimited(targets, 4, runOne);
   btn.textContent = orig;
   btn.classList.remove("busy");
   btn.removeAttribute("aria-busy");
@@ -3733,17 +3970,13 @@ async function scanBatchPrices() {
       .concat(endedTargets.map((t) => String(t.q.spec.sku).trim()))
   )];
   const bySku = new Map();
-  const work = skus.slice();
-  const runOne = async () => {
-    const sku = work.shift();
-    if (sku == null) return;
+  const runOne = async (sku) => {
     try {
       const res = await fetch(`/api/lookup?q=${encodeURIComponent(sku)}&refresh=1&store=${encodeURIComponent(Settings.get().storeCode)}`).then((r) => r.json());
       if (res.ok) bySku.set(sku, res);
     } catch (e) { /* offline / backend gone — just no offer this launch */ }
-    await runOne();
   };
-  await Promise.all(Array.from({ length: Math.min(3, skus.length) }, runOne));
+  await runLimited(skus, 3, runOne);
   if (!bySku.size) return null;
   try { localStorage.setItem(BATCH_SCAN_KEY, new Date().toISOString()); } catch (e) {}
 
@@ -4067,13 +4300,51 @@ function promptStalePrices(stale, print) {
   $("#staleRefreshBtn").onclick = async () => {
     modal.classList.remove("show");
     await refreshQueuePrices();
-    exportQueue(print, { skipStaleCheck: true });
+    exportQueue(print, { skipStaleCheck: true, skipUnfinishedCheck: true });
   };
   $("#staleProceedBtn").onclick = () => {
     modal.classList.remove("show");
-    exportQueue(print, { skipStaleCheck: true });
+    exportQueue(print, { skipStaleCheck: true, skipUnfinishedCheck: true });
   };
   modal.classList.add("show");
+}
+
+/* 5.2: "These signs look unfinished" — one row per sign with what's
+   missing and a Fix button that opens it in the editor; Print anyway
+   carries on exactly as the previews show. items: queue items (with uid)
+   or, for the single-sign ⋯ menu, {typeId, spec} without a uid (Fix just
+   closes the box and marks the fields). */
+function promptUnfinished(items, onProceed, onFix, proceedLabel) {
+  const modal = $("#unfinishedModal");
+  $("#unfinishedProceedBtn").textContent = proceedLabel || "Print anyway";
+  $("#unfinishedIntro").textContent = items.length === 1
+    ? "This sign looks unfinished. Fix it first, or print it just as the preview shows."
+    : `${items.length} signs look unfinished. Fix them first, or print them just as the previews show.`;
+  const list = $("#unfinishedList");
+  list.innerHTML = "";
+  for (const q of items.slice(0, 12)) {
+    const t = typeById(q.typeId);
+    const row = el("div", "stale-row unf-row");
+    const txt = el("span", "sr-name");
+    txt.appendChild(el("b", null, queueItemTitle(q)));
+    txt.appendChild(el("span", "unf-why", validateSpec(t, q.spec) || ""));
+    row.appendChild(txt);
+    const fix = el("button", "btn btn-secondary btn-sm", "Fix");
+    fix.type = "button";
+    fix.onclick = () => {
+      modal.classList.remove("show");
+      setQueueOpen(false);
+      if (q.uid) startEditQueueItem(q.uid);
+      if (onFix) onFix(q);
+      setTimeout(() => { const tt = typeById(App.typeId); if (tt && App.view === "editor") markProblems(tt); }, 60);
+    };
+    row.appendChild(fix);
+    list.appendChild(row);
+  }
+  if (items.length > 12) list.appendChild(el("div", "stale-row", `…and ${items.length - 12} more`));
+  $("#unfinishedProceedBtn").onclick = () => { modal.classList.remove("show"); onProceed(); };
+  modal.classList.add("show");
+  setTimeout(() => { const b = $("#unfinishedProceedBtn"); if (b) b.focus(); }, 30);
 }
 
 async function exportQueue(print, opts) {
@@ -4081,15 +4352,18 @@ async function exportQueue(print, opts) {
   // With a selection, everything below acts on just the ticked signs.
   const selItems = selectedQueueItems();
   const source = selItems.length ? selItems : Queue.items;
-  // Signs print exactly as their previews show, finished or not (4.0:
-  // the store's call). Unfinished ones get a heads-up, never a block.
-  const bad = source.filter((q) => {
-    const t = typeById(q.typeId);
-    return t && validateSpec(t, q.spec);
-  });
-  if (bad.length) {
-    const first = validateSpec(typeById(bad[0].typeId), bad[0].spec);
-    showToast(`Heads-up: ${bad.length} sign${bad.length === 1 ? " looks" : "s look"} unfinished — “${queueItemTitle(bad[0])}”: ${first} Printing ${bad.length === 1 ? "it" : "them"} as shown.`, { ms: 9000, kind: "warn" });
+  // 5.2: unfinished signs (no price, no name…) stop here with a list:
+  // Fix opens one in the editor, Print anyway goes ahead as shown.
+  if (!(opts && opts.skipUnfinishedCheck)) {
+    const bad = source.filter((q) => {
+      const t = typeById(q.typeId);
+      return t && validateSpec(t, q.spec);
+    });
+    if (bad.length) {
+      promptUnfinished(bad, () => exportQueue(print, Object.assign({}, opts, { skipUnfinishedCheck: true })), null,
+        print ? "Print anyway" : "Save PDF anyway");
+      return;
+    }
   }
   if (!(opts && opts.skipStaleCheck)) {
     const stale = stalePricedItems(source);
@@ -4180,6 +4454,7 @@ function initDiagnostics() {
       `Generated ${new Date().toISOString()}`,
       `Queue: ${Queue.totalSigns()} sign(s) in ${Queue.items.length} row(s) · Batches: ${Batches.names().length} · History: ${History.data.length}`,
       `Sync: ${Sync.enabled() ? "on" : "off"}${Sync.lastSync ? ` · last synced ${Sync.lastSync.toISOString()}` : ""}${Sync.lastError ? ` · last error: ${Sync.lastError}` : ""}`,
+      ...(typeof LookupHealth !== "undefined" ? [await LookupHealth.diagLine()] : []),
       "",
       "Settings: " + JSON.stringify(s),
       "",
@@ -4280,11 +4555,7 @@ function initBulk() {
     // Lookups run in parallel, but signs land in the queue in the order
     // the SKUs were pasted — not the order the site happened to answer.
     const results = new Array(skus.length);
-    const work = skus.map((sku, i) => ({ sku, i }));
-    const runOne = async () => {
-      const job = work.shift();
-      if (!job) return;
-      const { sku, i } = job;
+    const runOne = async (sku, i) => {
       try {
         const res = await fetch(`/api/lookup?q=${encodeURIComponent(sku)}&store=${encodeURIComponent(Settings.get().storeCode)}`).then((r) => r.json());
         if (res.ok) {
@@ -4323,9 +4594,8 @@ function initBulk() {
       done++;
       fill.style.width = `${(done / skus.length) * 100}%`;
       badge.textContent = `${done} of ${skus.length} looked up`;
-      await runOne();
     };
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, skus.length) }, runOne));
+    await runLimited(skus, CONCURRENCY, runOne);
     for (const r of results) if (r) Queue.add(r.addType, sizeId, r.spec, copies);
     // the bar reaches the end and shows how it went (green, or amber when
     // some failed), then fades — it never holds anything up
@@ -4385,30 +4655,69 @@ function openSettings() {
   $("#setTemplateSku").value = s.templateSku || "81995";
   initSettingsUpdates();
   initStihlSettings();
+  if (window.HomeExtras) HomeExtras.mountSettings($("#settingsModal .modal-body")); // text size + tips
   $("#settingsModal").classList.add("show");
-  $("#settingsSave").onclick = () => {
-    const prevTemplate = Settings.get().templateSku || "81995";
-    Settings.set({
-      storeCode: $("#setStore").value.trim() || "12180",
-      storeLine: $("#setStoreLine").value.trim(),
-      printStoreLine: $("#setPrintStoreLine").checked,
-      cutGuides: $("#setCutGuides").checked,
-      batchPriceCheck: $("#setBatchPriceCheck").checked,
-      syncOn: $("#setSyncOn").checked,
-      syncName: $("#setSyncName").value.trim(),
-      margin: Math.min(0.6, Math.max(0.25, parseFloat($("#setMargin").value) || 0.375)),
-      templateSku: $("#setTemplateSku").value.trim() || "81995",
-    });
-    $("#settingsModal").classList.remove("show");
-    $("#storeLineTop").textContent = Settings.get().storeLine || "Snyder's Ace Hardware";
-    if (Settings.get().templateSku !== prevTemplate) {
+  initSettingsAutosave();
+}
+
+/* 5.2: Settings save themselves. Each box saves the moment it changes
+   (text boxes when you leave them or press Enter) and a small "Saved"
+   tick appears beside it — no Save button to miss, and closing with ✕ or
+   Esc never throws a change away. Bound once; reads the boxes each time. */
+let _settingsAutosaveBound = false;
+function initSettingsAutosave() {
+  if (_settingsAutosaveBound) return;
+  _settingsAutosaveBound = true;
+  const read = {
+    setStore: () => ({ storeCode: $("#setStore").value.trim() || "12180" }),
+    setStoreLine: () => ({ storeLine: $("#setStoreLine").value.trim() }),
+    setPrintStoreLine: () => ({ printStoreLine: $("#setPrintStoreLine").checked }),
+    setCutGuides: () => ({ cutGuides: $("#setCutGuides").checked }),
+    setBatchPriceCheck: () => ({ batchPriceCheck: $("#setBatchPriceCheck").checked }),
+    setSyncOn: () => ({ syncOn: $("#setSyncOn").checked }),
+    setSyncName: () => ({ syncName: $("#setSyncName").value.trim() }),
+    setMargin: () => ({ margin: Math.min(0.6, Math.max(0.25, parseFloat($("#setMargin").value) || 0.375)) }),
+    setTemplateSku: () => ({ templateSku: $("#setTemplateSku").value.trim() || "81995" }),
+  };
+  const save = (id) => {
+    const patch = read[id]();
+    const before = Settings.get();
+    const changed = Object.keys(patch).some((k) => before[k] !== patch[k]);
+    if (!changed) return;
+    const prevTemplate = before.templateSku || "81995";
+    Settings.set(patch);
+    if ("storeLine" in patch) $("#storeLineTop").textContent = Settings.get().storeLine || "Snyder's Ace Hardware";
+    if ("templateSku" in patch && Settings.get().templateSku !== prevTemplate) {
       try { localStorage.removeItem("acesignstudio.template.v1"); } catch (e) {}
       loadTemplateProduct();
     }
-    Sync.start(); // pick up sync setting changes immediately
-    renderQueue();
-    showToast("Settings saved.", { kind: "ok" });
+    if ("syncOn" in patch || "syncName" in patch) { Sync.start(); syncStatusUI(); }
+    if ("margin" in patch || "cutGuides" in patch || "printStoreLine" in patch) renderQueue();
+    settingSavedTick($("#" + id));
   };
+  for (const id of Object.keys(read)) {
+    const box = $("#" + id);
+    if (!box) continue;
+    box.addEventListener("change", () => save(id));
+    if (box.type !== "checkbox") box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(id); } });
+  }
+}
+/* A small green "✓ Saved" beside the box that was just saved. */
+function settingSavedTick(box) {
+  if (!box) return;
+  const host = box.closest(".f-check") || box.closest(".f-row") || box;
+  let tick = host.parentElement && host.parentElement.querySelector(`.saved-tick[data-for="${box.id}"]`);
+  if (!tick) {
+    tick = el("span", "saved-tick", "✓ Saved");
+    tick.dataset.for = box.id;
+    tick.setAttribute("role", "status");
+    host.insertAdjacentElement(host.classList.contains("f-check") ? "beforeend" : "afterend", tick);
+  }
+  tick.classList.remove("show");
+  void tick.offsetWidth;
+  tick.classList.add("show");
+  clearTimeout(tick._t);
+  tick._t = setTimeout(() => tick.classList.remove("show"), 2200);
 }
 
 /* ---------------- backup export / import ----------------

@@ -41,6 +41,35 @@ function specProblems(t, spec) {
   return out;
 }
 
+/* The few things a sign can't go out without (5.2): its price (or the
+   percent / dollars off that replaces it), the words of a Big Text sign,
+   a category for Under $X, and at least two finished products on a Multi
+   Product sign. A missing name, photo or was price stays a soft heads-up.
+   A part switched off on the Look tab is never required. Returns the
+   first problem message, or null. */
+const ESSENTIAL_KEYS = new Set(["price", "percent", "savings", "setups", "category"]);
+function essentialProblem(t, spec) {
+  if (!t) return null;
+  spec = spec || {};
+  if (t.id === "multi") {
+    const products = Array.isArray(spec.products) ? spec.products : [];
+    if (products.length < MULTI_MIN_PRODUCTS) return `Add at least ${MULTI_MIN_PRODUCTS} products.`;
+    for (let i = 0; i < products.length; i++) {
+      const p = products[i] || {};
+      const st = typeById(p.typeId);
+      if (!st || st.id === "multi") return `Product ${i + 1}: pick a sign style.`;
+      const err = essentialProblem(st, p.spec || {});
+      if (err) return `Product ${i + 1}: ${err}`;
+    }
+    return null;
+  }
+  for (const p of specProblems(t, spec)) {
+    if (ESSENTIAL_KEYS.has(p.key)) return p.msg;
+    if (p.key === "name" && t.id === "big_text") return p.msg;
+  }
+  return null;
+}
+
 /* Soft checks that never block printing: things that are probably a
    typo (a sale price above the regular price, 150% off, dates that are
    already over) plus friendly info lines (2 for $9 = $4.50 each). */

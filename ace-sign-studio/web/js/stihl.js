@@ -113,15 +113,17 @@ const STIHL_FITS_TITLES = { fits: "FITS", works: "WORKS WITH", comes: "COMES WIT
 
 /* ---------- renderer ---------- */
 
-/* One info box: orange heading + lines, shrunk to fit its rect. Lines that
-   still don't fit at the smallest readable size are left off. */
-function stihlInfoBox(x, y, w, h, title, text, field) {
+/* One info box: orange heading + lines, shrunk to fit its rect. A box
+   whose lines can't all print at MIN_TEXT (7 pt) or more isn't drawn — the
+   sign leaves it off and signLeftOff() says so. measureOnly: return the
+   text size the box would print at (0 = it can't). */
+function stihlInfoBox(x, y, w, h, title, text, field, measureOnly) {
   const lines = String(text || "").split(/\n+/).map((s) => s.trim()).filter(Boolean);
-  if (!lines.length || h < 18 || w < 40) return "";
+  if (!lines.length || h < 18 || w < 40) return measureOnly ? 0 : "";
   const pad = Math.max(5, Math.min(w, h) * 0.07);
   let m = roundRect(x, y, w, h, Math.min(8, h * 0.08), "#F4F4F5");
-  let head = Math.min(h * 0.2, Math.max(8, w * 0.06), 22);
-  head = Math.min(head, fitTextSize(title, "RobotoBlack", head, w - 2 * pad));
+  let head = Math.max(MIN_TEXT, Math.min(h * 0.2, Math.max(8, w * 0.06), 22));
+  head = Math.max(MIN_TEXT, Math.min(head, fitTextSize(title, "RobotoBlack", head, w - 2 * pad, 1)));
   m += svgText(x + pad, y + pad + head * 0.8, title, "RobotoBlack", head, STIHL_ORANGE, { anchor: "start", letterSpacing: (head * 0.06).toFixed(2) });
   const bodyTop = y + pad + head * 1.25;
   const bodyH = y + h - pad - bodyTop;
@@ -163,7 +165,9 @@ function stihlInfoBox(x, y, w, h, title, text, field) {
   if (lines.length >= 2) options.push(layout(2, false), layout(2, true));
   let pick = options[0];
   for (const o of options) if (o.size > pick.size * 1.02) pick = o;
-  const size = Math.max(5, pick.size);
+  if (pick.size < MIN_TEXT - 0.01) return measureOnly ? 0 : "";
+  if (measureOnly) return pick.size;
+  const size = pick.size;
   const colGap = colGapFor(pick.cols);
   const colW = pick.colW;
   const wrapped = pick.groups.map((g) => {
@@ -224,10 +228,12 @@ function stihlParseBarChain(text) {
   return items.length ? items : null;
 }
 
+/* measureOnly: the height the table needs (0 = it can't print at 7 pt in
+   this box, so the sign leaves it off). */
 function stihlBarChainBox(x, y, w, h, title, text, field, measureOnly) {
   const items = stihlParseBarChain(text);
-  if (!items) return measureOnly ? h : stihlInfoBox(x, y, w, h, title, text, field);
-  if (h < 18 || w < 40) return measureOnly ? h : "";
+  if (!items) return measureOnly ? (stihlInfoBox(x, y, w, h, title, text, field, true) ? h : 0) : stihlInfoBox(x, y, w, h, title, text, field);
+  if (h < 18 || w < 40) return measureOnly ? 0 : "";
   const pad = Math.max(5, Math.min(w, h) * 0.07);
   const B = "RobotoBold", M = "RobotoMedium", H = "RobotoBlack";
   const has = { price: items.some((i) => i.price), sku: items.some((i) => i.sku), mfg: items.some((i) => i.mfg) };
@@ -238,7 +244,7 @@ function stihlBarChainBox(x, y, w, h, title, text, field, measureOnly) {
     if (!groups.length || it.startsGroup) groups.push([]);
     groups[groups.length - 1].push(it);
   }
-  const head0 = Math.min(h * 0.2, Math.max(8, w * 0.06), 22);
+  const head0 = Math.max(MIN_TEXT, Math.min(h * 0.2, Math.max(8, w * 0.06), 22));
   const cap = head0 * 0.95;
   const at1 = (t, f) => textWidth(t, f, 1); // width per px of font size
   const HDR = 0.62; // column headings, relative to the text size
@@ -248,7 +254,10 @@ function stihlBarChainBox(x, y, w, h, title, text, field, measureOnly) {
     { key: "sku", f: M, head: "ACE SKU" },
     { key: "mfg", f: M, head: "STIHL #", gray: true },
   ].filter((c) => c.key === "name" || has[c.key]);
-  const plan = (ncol, stacked) => {
+  // hdr / sub: the column headings' and the stacked gray line's size
+  // relative to the text size — raised when the text is small so they
+  // never print under MIN_TEXT
+  const plan = (ncol, stacked, hdr, sub) => {
     const colGap = ncol > 1 ? pad * 2 : 0;
     const cw = (w - 2 * pad - colGap * (ncol - 1)) / ncol;
     const per = Math.ceil(groups.length / ncol);
@@ -259,33 +268,46 @@ function stihlBarChainBox(x, y, w, h, title, text, field, measureOnly) {
     let sw, rowsH, widths = null;
     if (!stacked) {
       // table: column widths per px of text size, gaps of 1.1 em
-      widths = cols.map((c) => Math.max(at1(c.head, H) * HDR, ...items.map((i) => at1(i[c.key] || "", c.f))));
+      widths = cols.map((c) => Math.max(at1(c.head, H) * hdr, ...items.map((i) => at1(i[c.key] || "", c.f))));
       sw = cw / (widths.reduce((a, b) => a + b, 0) + 1.1 * (cols.length - 1));
-      rowsH = HDR * 1.5 + maxItems * 1.32 + (maxGroups - 1) * 0.35;
+      rowsH = hdr * 1.5 + maxItems * 1.32 + (maxGroups - 1) * 0.35;
     } else {
       const l1 = Math.max(...items.map((i) => at1(i.name, B) + (i.price ? 0.8 + at1(i.price, B) : 0)));
-      const l2 = Math.max(...items.map((i) => 0.82 * at1([i.sku ? `SKU ${i.sku}` : "", i.mfg ? `STIHL # ${i.mfg}` : ""].filter(Boolean).join("   "), M)));
+      const l2 = Math.max(...items.map((i) => sub * at1([i.sku ? `SKU ${i.sku}` : "", i.mfg ? `STIHL # ${i.mfg}` : ""].filter(Boolean).join("   "), M)));
       sw = cw / Math.max(l1, l2);
-      rowsH = maxItems * (1.2 + (has.sku || has.mfg ? 0.82 * 1.2 : 0) + 0.3) + (maxGroups - 1) * 0.35;
+      rowsH = maxItems * (1.2 + (has.sku || has.mfg ? sub * 1.2 : 0) + 0.3) + (maxGroups - 1) * 0.35;
     }
-    return { ncol, stacked, colGap, cw, parts, widths, sw, rowsH };
+    return { ncol, stacked, colGap, cw, parts, widths, sw, rowsH, hdr, sub };
   };
-  const options = [plan(1, false), plan(1, true)];
-  if (groups.length >= 2) options.push(plan(2, false), plan(2, true));
+  const shapes = [[1, false], [1, true]];
+  if (groups.length >= 2) shapes.push([2, false], [2, true]);
+  const options = shapes.map(([n, st]) => plan(n, st, st ? 1 : HDR, st ? 0.82 : 1));
   // the heading sits on the table's own heading row when there is one
   // unless the title fits over the name column, it gets a row of its own
   const titleFitsNames = (o, S) => !o.stacked && at1(title, H) * Math.max(S, Math.min(head0, S * 1.15)) * 1.06 <= (o.widths[0] + 0.9) * S;
   let best = null;
-  for (const o of options) {
-    const sized = (own) => Math.max(5, Math.min(cap, o.sw, (h - 2 * pad - (own ? head0 * 1.3 : 0)) / o.rowsH));
+  const sizeOf = (o) => {
+    const sized = (own) => Math.min(cap, o.sw, (h - 2 * pad - (own ? head0 * 1.3 : 0)) / o.rowsH);
     o.titleRow = o.stacked;
     o.size = sized(o.titleRow);
     if (!o.stacked && !titleFitsNames(o, o.size)) {
       o.titleRow = true;
       o.size = sized(true);
     }
+    return o;
+  };
+  options.forEach((o0, i) => {
+    let o = sizeOf(o0);
+    // small text: re-plan with the headings / gray line held at MIN_TEXT
+    for (let k = 0; k < 3 && o.size > 0 && (o.size * o.hdr < MIN_TEXT - 0.01 || o.size * o.sub < MIN_TEXT - 0.01); k++) {
+      o = sizeOf(plan(shapes[i][0], shapes[i][1], shapes[i][1] ? 1 : Math.max(HDR, MIN_TEXT / o.size), shapes[i][1] ? Math.max(0.82, MIN_TEXT / o.size) : 1));
+    }
+    const legible = o.size >= MIN_TEXT - 0.01 && o.size * o.hdr >= MIN_TEXT - 0.05 && o.size * o.sub >= MIN_TEXT - 0.05;
+    if (!legible) return;
     if (!best || o.size > best.size * 1.03) best = o;
-  }
+  });
+  // nothing fits at 7 pt: the sign leaves the table off
+  if (!best) return measureOnly ? 0 : "";
   const S = best.size;
   if (measureOnly) {
     // the height the box needs at this text size (the sign gives the rest
@@ -296,7 +318,7 @@ function stihlBarChainBox(x, y, w, h, title, text, field, measureOnly) {
   m += `<g data-field="${field}">`;
   // the title: a touch bigger than the table text, never smaller
   const hs = best.titleRow
-    ? Math.min(head0, fitTextSize(title, H, head0, w - 2 * pad))
+    ? Math.max(MIN_TEXT, Math.min(head0, fitTextSize(title, H, head0, w - 2 * pad, 1)))
     : Math.min(head0, S * 1.15, ((best.widths[0] + 0.9) * S) / (at1(title, H) * 1.06));
   const line = (x1, x2, yy) => `<line x1="${x1.toFixed(2)}" y1="${yy.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${yy.toFixed(2)}" stroke="#D4D4D8" stroke-width="${Math.max(0.6, S * 0.06).toFixed(2)}"/>`;
   const top = y + pad + (best.titleRow ? hs * 1.3 : 0);
@@ -321,7 +343,7 @@ function stihlBarChainBox(x, y, w, h, title, text, field, measureOnly) {
           m += svgText(x0, ly, it.name, B, S, INK, { anchor: "start", field });
           if (it.price) m += svgText(x1, ly, it.price, B, S, INK, { anchor: "end", field });
           const sub = [it.sku ? `SKU ${it.sku}` : "", it.mfg ? `STIHL # ${it.mfg}` : ""].filter(Boolean).join("   ");
-          if (sub) { ly += S * 0.82 * 1.2; m += svgText(x0, ly, sub, M, S * 0.82, GRAY11, { anchor: "start", field }); }
+          if (sub) { ly += S * best.sub * 1.2; m += svgText(x0, ly, sub, M, S * best.sub, GRAY11, { anchor: "start", field }); }
           ly += S * 0.5;
         }
       });
@@ -334,14 +356,14 @@ function stihlBarChainBox(x, y, w, h, title, text, field, measureOnly) {
       let cx = x0;
       cols.forEach((col, i) => { xs.push(cx); cx += best.widths[i] * S + gapEm * S + extra; });
       // heading row: the box title over the names, column names over the rest
-      const hy = top + Math.max(best.titleRow ? 0 : hs, S * HDR) * 0.85;
+      const hy = top + Math.max(best.titleRow ? 0 : hs, S * best.hdr) * 0.85;
       if (c === 0 && !best.titleRow) m += svgText(x0, hy, title, H, hs, STIHL_ORANGE, { anchor: "start", letterSpacing: (hs * 0.06).toFixed(2) });
       cols.forEach((col, i) => {
         if (!col.head) return;
         const hx = col.right ? xs[i] + best.widths[i] * S : xs[i];
-        m += svgText(hx, hy, col.head, H, S * HDR, GRAY11, { anchor: col.right ? "end" : "start", letterSpacing: (S * HDR * 0.08).toFixed(2) });
+        m += svgText(hx, hy, col.head, H, S * best.hdr, GRAY11, { anchor: col.right ? "end" : "start", letterSpacing: (S * best.hdr * 0.08).toFixed(2) });
       });
-      ly = hy + S * HDR * 0.55;
+      ly = hy + S * best.hdr * 0.55;
       gs.forEach((g, gi) => {
         if (gi > 0) { m += line(x0, x1, ly + S * 0.3); ly += S * 0.35; }
         for (const it of g) {
@@ -368,7 +390,7 @@ const STIHL_SKU_RE = /^\d{4,9}$/;
    Returns { markup, h }; nothing when there's no room to scan it. */
 function stihlSkuBarcode(cx, y, sku, maxW, maxH) {
   if (!STIHL_SKU_RE.test(String(sku || "")) || typeof code128Rects !== "function") return { markup: "", h: 0 };
-  const ts = Math.max(7, Math.min(maxH * 0.26, 13));
+  const ts = Math.max(MIN_TEXT, Math.min(maxH * 0.26, 13));
   const barsH = Math.min(maxH - ts * 1.25, 44);
   const bw = Math.min(maxW, 190);
   if (barsH < 9 || bw < 70) {
@@ -443,7 +465,7 @@ function stihlPriceTable(x, top, w, h, setups) {
   const ones = rows.map((r) => balancedLines(r.label || "", "RobotoBold", labMax, labelW, 1));
   const twoLines = ones.some((o) => o.size < labMax * 0.8);
   const fits = twoLines ? rows.map((r) => balancedLines(r.label || "", "RobotoBold", labMax, labelW, 2)) : ones;
-  const labSize = Math.min(...fits.map((f) => f.size), (rowH * 0.9) / (Math.max(...fits.map((f) => f.lines.length)) * 1.12));
+  const labSize = Math.max(MIN_TEXT, Math.min(...fits.map((f) => f.size), (rowH * 0.9) / (Math.max(...fits.map((f) => f.lines.length)) * 1.12)));
   const rowPS = Math.min(...rows.map((r) => {
     const sale = parseFloat(r.sale) > 0 && parseFloat(r.sale) < parseFloat(r.price || Infinity);
     return fitTextSize(stihlMoney(sale ? r.sale : r.price), "RobotoBlack", size, priceW + size * 0.4);
@@ -468,12 +490,13 @@ function stihlPriceTable(x, top, w, h, setups) {
     const ps = rowPS;
     if (sale) {
       const reg = stihlMoney(r.price);
-      const rs = ps * 0.42;
+      const rs = Math.max(MIN_TEXT, ps * 0.42);
       // sale price over the struck regular price, centred in the row so
       // neither touches the row line or the promo chip
       m += svgText(x + w, cy + ps * 0.1, price, "RobotoBlack", ps, ACE_RED, { anchor: "end", field: "setups" });
       const rw = textWidth(reg, "RobotoBold", rs);
-      const ry = cy + ps * 0.62;
+      // the struck price never prints under 7 pt; keep it clear of the sale price
+      const ry = cy + ps * 0.1 + Math.max(ps * 0.52, rs * 0.95);
       m += svgText(x + w, ry, reg, "RobotoBold", rs, GRAY11, { anchor: "end", field: "setups" });
       m += `<line data-strike="1" x1="${(x + w - rw).toFixed(2)}" y1="${(ry - rs * 0.33).toFixed(2)}" x2="${(x + w).toFixed(2)}" y2="${(ry - rs * 0.33).toFixed(2)}" stroke="${ACE_RED}" stroke-width="${Math.max(1, rs * 0.1).toFixed(2)}"/>`;
     } else {
@@ -483,19 +506,20 @@ function stihlPriceTable(x, top, w, h, setups) {
   return m;
 }
 
-AceRenderers.stihl_product = async (spec, W_in, H_in) => {
-  const W = W_in * PPI, H = H_in * PPI;
-  const small = Math.min(W_in, H_in) <= 5.6;
+/* The STIHL Product sign's layout decisions, everything but the pictures:
+   synchronous, so signLeftOff() can ask which parts a size leaves off
+   without drawing. W, H in px. */
+function stihlProductPlan(spec, W, H) {
+  const small = Math.min(W, H) / PPI <= 5.6;
   const frame = signFrame(W, H);
   // STIHL signs carry the STIHL band, not the Ace logo (Cody, 2026-12-08)
-  const noLogo = true;
-  const logoURI = null;
   const dates = formatSaleDates(spec.startDate, spec.endDate);
-  const header = signHeader(W, H, frame, logoURI, dates, small, noLogo, elemScale(spec, "logo"));
+  const header = signHeader(W, H, frame, null, dates, small, true, elemScale(spec, "logo"));
   // the price rows already print each Ace SKU under its barcode, so the
   // footer doesn't repeat it (Cody, 2026-12-08)
   const rowSkus = (Array.isArray(spec.setups) ? spec.setups : []).some((r) => r.on !== false && (r.price || r.sale) && STIHL_SKU_RE.test(String(r.ace || "")));
   const footer = skuFooter(W, H, frame, rowSkus ? "" : spec.sku, "", spec.storeLine, spec.barcode, elemScale(spec, "footer"), qrURLFor(spec));
+  const leftOff = footer.leftOff.slice();
   const cx = W / 2;
   const maxW = W - 2 * frame.margin - 2 * Math.max(10, W * 0.03);
   const left = cx - maxW / 2;
@@ -503,7 +527,95 @@ AceRenderers.stihl_product = async (spec, W_in, H_in) => {
   const contentBottom = H - frame.margin - footer.reserved;
   const contentH = contentBottom - contentTop;
   const gap = Math.max(5, contentH * 0.022);
-  let markup = frame.markup + header.markup + footer.markup;
+  const bandH = Math.max(16, Math.min(contentH * 0.085, 54));
+  let y = contentTop + bandH + gap;
+
+  const nameFit = spec.name ? fitName(spec.name, Math.max(11, contentH * 0.075) * elemScale(spec, "name"), maxW, 2) : null;
+  const nameY = y;
+  if (nameFit) y += nameFit.lines.length * nameFit.size * 1.16 + gap * 0.3;
+  let detail = null;
+  if (spec.detail) {
+    const ds0 = Math.max(MIN_TEXT, Math.min(contentH * 0.035, 20) * elemScale(spec, "detail"));
+    const ds = Math.min(ds0, fitTextSize(spec.detail, "RobotoMedium", ds0, maxW, 1));
+    if (ds >= MIN_TEXT - 0.01) {
+      detail = { y, size: ds };
+      y += ds * 1.4 + gap * 0.5;
+    } else leftOff.push("Features line");
+  }
+
+  // --- info boxes along the bottom ---
+  let hasBC = !!String(spec.barChain || "").trim() && !(spec.hide && spec.hide.barChain);
+  let hasFits = !!String(spec.fits || "").trim() && !(spec.hide && spec.hide.fits);
+  const fitsTitle = STIHL_FITS_TITLES[spec.fitsTitle] || "FITS";
+  const fitsName = `${fitsTitle.charAt(0)}${fitsTitle.slice(1).toLowerCase()} box`;
+  const restH = contentBottom - y;
+  const boxHFor = (bc, fits) => {
+    if (!bc && !fits) return 0;
+    const nLines = Math.max(
+      bc ? String(spec.barChain || "").split("\n").filter(Boolean).length : 0,
+      fits ? String(spec.fits || "").split("\n").filter(Boolean).length : 0,
+    );
+    let bh = Math.min(restH * 0.42, Math.max(restH * 0.2, restH * (0.12 + 0.05 * nLines))) * elemScale(spec, "info");
+    // small signs give the box a bigger share so the bars and chains stay
+    // readable (Cody, 2026-12-08: small sizes keep the Bar & Chain box)
+    if (small) bh = Math.max(bh, restH * (bc ? 0.4 : 0.3) * elemScale(spec, "info"));
+    bh = Math.min(bh, restH * 0.55);
+    if (bh < 24) return 0; // no room at all — the sign keeps the price
+    if (fits && !bc) {
+      // a COMES WITH / FITS line or two doesn't need a big box
+      const words = String(spec.fits || "").length;
+      bh = Math.min(bh, Math.max(restH * (words > 90 ? 0.22 : 0.15), 48) * elemScale(spec, "info"));
+    }
+    return bh;
+  };
+  // Each box has to print its text at 7 pt or more; one that can't is left
+  // off at this size (the other one then gets the whole width).
+  let boxH = boxHFor(hasBC, hasFits);
+  const bcFits = (w, h) => h > 0 && stihlBarChainBox(left, 0, w, h, "BAR & CHAIN", spec.barChain, "barChain", true) > 0;
+  const infoFits = (w, h) => h > 0 && stihlInfoBox(left, 0, w, h, fitsTitle, spec.fits, "fits", true) > 0;
+  // the box height that prints its text at 7 pt (0 = it can't fit)
+  // A FITS / COMES WITH box is a line or two: it may grow a little (up to
+  // 30% of the space) to print them at 7 pt.
+  // The Bar & Chain table may grow too, only while the photo and prices
+  // keep at least 1.15" (110 px) — the price matters more than the table.
+  const fitH = (h, ok, grow) => {
+    if (ok(h)) return h;
+    const cap = grow ? restH * 0.3 : Math.min(restH * 0.5, restH - 110);
+    for (let hh = Math.max(24, h) + 3; hh <= cap; hh += 3) if (ok(hh)) return hh;
+    return 0;
+  };
+  const bw = (maxW - gap) / 2;
+  if (hasBC && hasFits) {
+    const both = fitH(boxH, (h) => bcFits(bw, h) && infoFits(bw, h));
+    if (both) boxH = both;
+    else {
+      // keep whichever still fits on its own, the Bar & Chain table first
+      const bcOnly = fitH(boxHFor(true, false), (h) => bcFits(maxW, h));
+      const fitsOnly = bcOnly ? 0 : fitH(boxHFor(false, true), (h) => infoFits(maxW, h), true);
+      if (bcOnly) { hasFits = false; boxH = bcOnly; leftOff.push(fitsName); }
+      else if (fitsOnly) { hasBC = false; boxH = fitsOnly; leftOff.push("Bar & Chain table"); }
+      else { hasBC = hasFits = false; boxH = 0; leftOff.push("Bar & Chain table", fitsName); }
+    }
+  } else if (hasBC) {
+    boxH = fitH(boxH, (h) => bcFits(maxW, h));
+    if (!boxH) { hasBC = false; leftOff.push("Bar & Chain table"); }
+  } else if (hasFits) {
+    boxH = fitH(boxH, (h) => infoFits(maxW, h), true);
+    if (!boxH) { hasFits = false; leftOff.push(fitsName); }
+  }
+  if (boxH && hasBC && !hasFits) {
+    // shrink the box to what the table needs
+    boxH = Math.max(Math.min(boxH, 24), stihlBarChainBox(left, 0, maxW, boxH, "BAR & CHAIN", spec.barChain, "barChain", true));
+  }
+  return { small, frame, header, footer, cx, maxW, left, contentTop, contentBottom, contentH, gap, bandH,
+    nameFit, nameY, detail, hasBC, hasFits, fitsTitle, boxH, midTop: y, leftOff };
+}
+
+AceRenderers.stihl_product = async (spec, W_in, H_in) => {
+  const W = W_in * PPI, H = H_in * PPI;
+  const P = stihlProductPlan(spec, W, H);
+  const { cx, maxW, left, contentTop, contentBottom, gap, bandH, boxH } = P;
+  let markup = P.frame.markup + P.header.markup + P.footer.markup;
 
   let imgURI = null, imgNat = { w: 1, h: 1 };
   if (spec.image) {
@@ -511,68 +623,29 @@ AceRenderers.stihl_product = async (spec, W_in, H_in) => {
   }
 
   // --- STIHL band ---
-  const bandH = Math.max(16, Math.min(contentH * 0.085, 54));
   markup += roundRect(left, contentTop, maxW, bandH, Math.min(8, bandH * 0.2), STIHL_ORANGE);
   const bSize = Math.min(bandH * 0.7, fitTextSize("STIHL", "RobotoBlack", bandH * 0.7, maxW * 0.5));
   markup += svgText(cx, contentTop + bandH / 2 + bSize * 0.36, "STIHL", "RobotoBlack", bSize, "#fff", { letterSpacing: (bSize * 0.08).toFixed(2) });
-  let y = contentTop + bandH + gap;
 
   // --- name + features line ---
-  const nameFit = balancedLines(spec.name || "", "RobotoBold", Math.max(11, contentH * 0.075) * elemScale(spec, "name"), maxW, 2);
-  if (spec.name) {
-    const nb = nameBlock(cx, y, spec.name, maxW, nameFit.size);
-    markup += nb.markup;
-    y += nb.h + gap * 0.3;
-  }
-  if (spec.detail) {
-    const ds0 = Math.max(8, Math.min(contentH * 0.035, 20)) * elemScale(spec, "detail");
-    const ds = Math.min(ds0, fitTextSize(spec.detail, "RobotoMedium", ds0, maxW));
-    markup += svgText(cx, y + ds * 0.9, spec.detail, "RobotoMedium", ds, GRAY11, { field: "detail" });
-    y += ds * 1.4 + gap * 0.5;
-  }
+  if (P.nameFit) markup += nameBlock(cx, P.nameY, spec.name, maxW, P.nameFit.size).markup;
+  if (P.detail) markup += svgText(cx, P.detail.y + P.detail.size * 0.9, spec.detail, "RobotoMedium", P.detail.size, GRAY11, { field: "detail" });
 
-  // --- info boxes along the bottom ---
-  const hasBC = !!String(spec.barChain || "").trim() && !(spec.hide && spec.hide.barChain);
-  const hasFits = !!String(spec.fits || "").trim() && !(spec.hide && spec.hide.fits);
-  const restH = contentBottom - y;
-  let boxH = 0;
-  if (hasBC || hasFits) {
-    const nLines = Math.max(
-      String(spec.barChain || "").split("\n").filter(Boolean).length,
-      String(spec.fits || "").split("\n").filter(Boolean).length,
-    );
-    boxH = Math.min(restH * 0.42, Math.max(restH * 0.2, restH * (0.12 + 0.05 * nLines))) * elemScale(spec, "info");
-    // small signs give the box a bigger share so the bars and chains stay
-    // readable (Cody, 2026-12-08: small sizes keep the Bar & Chain box)
-    if (small) boxH = Math.max(boxH, restH * (hasBC ? 0.4 : 0.3) * elemScale(spec, "info"));
-    boxH = Math.min(boxH, restH * 0.55);
-    if (boxH < 24) boxH = 0; // no room at all — the sign keeps the price
-  }
-  if (boxH && hasFits && !hasBC) {
-    // a COMES WITH / FITS line or two doesn't need a big box
-    const words = String(spec.fits || "").length;
-    boxH = Math.min(boxH, Math.max(restH * (words > 90 ? 0.22 : 0.15), 48) * elemScale(spec, "info"));
-  }
-  if (boxH && hasBC && !hasFits) {
-    // shrink the box to what the table needs
-    boxH = Math.max(Math.min(boxH, 24), stihlBarChainBox(left, 0, maxW, boxH, "BAR & CHAIN", spec.barChain, "barChain", true));
-  }
   if (boxH) {
     const by = contentBottom - boxH;
-    const fitsTitle = STIHL_FITS_TITLES[spec.fitsTitle] || "FITS";
-    if (hasBC && hasFits) {
+    if (P.hasBC && P.hasFits) {
       const bw = (maxW - gap) / 2;
       markup += stihlBarChainBox(left, by, bw, boxH, "BAR & CHAIN", spec.barChain, "barChain");
-      markup += stihlInfoBox(left + bw + gap, by, bw, boxH, fitsTitle, spec.fits, "fits");
-    } else if (hasBC) {
+      markup += stihlInfoBox(left + bw + gap, by, bw, boxH, P.fitsTitle, spec.fits, "fits");
+    } else if (P.hasBC) {
       markup += stihlBarChainBox(left, by, maxW, boxH, "BAR & CHAIN", spec.barChain, "barChain");
-    } else {
-      markup += stihlInfoBox(left, by, maxW, boxH, fitsTitle, spec.fits, "fits");
+    } else if (P.hasFits) {
+      markup += stihlInfoBox(left, by, maxW, boxH, P.fitsTitle, spec.fits, "fits");
     }
   }
 
   // --- photo + prices in the middle ---
-  const midTop = y;
+  const midTop = P.midTop;
   const midH = Math.max(30, contentBottom - (boxH ? boxH + gap : 0) - midTop);
   const setups = Array.isArray(spec.setups) && spec.setups.length ? spec.setups : [{ on: true, label: "", price: spec.price || "", sale: "" }];
   const priceScale = elemScale(spec, "price");

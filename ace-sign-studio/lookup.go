@@ -643,9 +643,16 @@ func doLookup(query, store string) LookupResult {
 	return res
 }
 
-func doAceLookup(query, store string) LookupResult {
+func doAceLookup(query, store string) (res LookupResult) {
 	diag := []string{}
-	res := LookupResult{Query: query}
+	res = LookupResult{Query: query}
+	// Feed /api/lookup-health: which path answered, or why it failed.
+	via := "http"
+	defer func() {
+		if via != "" {
+			health.noteLookup(res.OK, via, res.Error)
+		}
+	}()
 
 	sku := ""
 	pageURL := ""
@@ -661,6 +668,7 @@ func doAceLookup(query, store string) LookupResult {
 		// not be usable as a generic server-side URL fetcher
 		if u, err := url.Parse(q); err != nil || !allowedLookupHost(strings.ToLower(u.Hostname())) {
 			res.Error = "Only acehardware.com product URLs can be looked up."
+			via = "" // rejected input says nothing about the site
 			res.Diagnostics = append(diag, "Rejected non-acehardware.com URL")
 			return res
 		}
@@ -684,6 +692,7 @@ func doAceLookup(query, store string) LookupResult {
 			assembleResult(&res, sku, finalURL, page, sp, salep, "", "", &diag)
 			if res.OK {
 				res.Diagnostics = diag
+				via = "browser"
 				return res
 			}
 		}

@@ -170,8 +170,19 @@ func numPrefix(s string) string {
 	return s[:i]
 }
 
+// devBuildUpdateMsg explains why an unstamped build never self-updates: its
+// placeholder version is older than every release, so it would otherwise
+// replace the developer's binary with the published one on first launch.
+const devBuildUpdateMsg = "this is a development build (not built by build.sh), so self-update is off"
+
 func handleUpdateCheck(w http.ResponseWriter, _ *http.Request) {
 	st := updateStatus{Current: appVersion, Latest: appVersion, CanApply: canSelfReplace()}
+	if isDevBuild() {
+		st.CanApply = false
+		st.Error = devBuildUpdateMsg
+		writeJSON(w, st)
+		return
+	}
 	m, err := fetchManifest()
 	if err != nil {
 		st.Error = err.Error()
@@ -199,6 +210,10 @@ func handleUpdateApply(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	defer updateMu.Unlock()
+	if isDevBuild() {
+		writeJSON(w, map[string]any{"ok": false, "error": devBuildUpdateMsg})
+		return
+	}
 	m, err := fetchManifest()
 	if err != nil {
 		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})

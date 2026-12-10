@@ -58,7 +58,7 @@ jobs:
           echo "published: $old   this build: $new"
           if [ "$new" = "$old" ] && [ "${{ github.event_name }}" = "workflow_dispatch" ]; then exit 0; fi
           if [ "$new" = "$old" ] || [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -1)" != "$new" ]; then
-            echo "::error file=ace-sign-studio/build.sh::VERSION $new is not newer than the published $old. Bump VERSION in build.sh, appVersion in main.go, and add a changelog.js entry, or store PCs won't update."
+            echo "::error file=ace-sign-studio/build.sh::VERSION $new is not newer than the published $old. Bump VERSION (and NOTES) in build.sh and add a changelog.js entry, or store PCs won't update."
             exit 1
           fi
 

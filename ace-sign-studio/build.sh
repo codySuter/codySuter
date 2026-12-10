@@ -1,14 +1,17 @@
 #!/usr/bin/env sh
 # Build Ace Sign Studio. Default target: Windows x64 exe → ../dist/
 # The version below is the single source of truth: it is stamped into the
-# binary and written to dist/version.json (with the exe's SHA-256) so the
-# in-app updater can detect and verify new builds.
+# binary (-X main.appVersion) and written to dist/version.json (with the exe's
+# SHA-256) so the in-app updater can detect and verify new builds. main.go
+# only holds a "0.0.0-dev" placeholder for plain `go build`s, which never
+# self-update. To release: bump VERSION, rewrite NOTES, and add the matching
+# newest entry to web/js/changelog.js (version_test.go checks all three).
 set -e
 cd "$(dirname "$0")"
 
-VERSION="5.1.0"
+VERSION="5.4.0"
 # One-line summary shown in the in-app update banner for older versions.
-NOTES="Ace Sign Studio 5.1: a cleaner sign editor. Details and Look tabs, one list for every part of the sign, and a bigger preview."
+NOTES="Ace Sign Studio 5.4: harder to get wrong, bigger prices on wide signs, readable small print, a slide-out queue on small screens, recent signs and sale-end reminders on Home."
 # Updates are served from the stable GitHub Release (CI uploads the exe +
 # this manifest there on every green build) — the exe is not in git.
 DL_BASE="https://github.com/codysuter/codysuter/releases/download/ace-sign-studio-windows"
