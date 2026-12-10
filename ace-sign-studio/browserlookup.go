@@ -119,48 +119,58 @@ func watchBrowserIdle(gen int) {
 	}
 }
 
-// browserExecPath returns the path to a Chromium-based browser to drive, or
-// "" if none is found. ACE_BROWSER_PATH overrides (used in tests).
-func browserExecPath() string {
-	if p := os.Getenv("ACE_BROWSER_PATH"); p != "" {
-		return p
-	}
-	for _, exe := range []string{"msedge.exe", "chrome.exe"} {
-		if p := findWindowsBrowser(exe); p != "" {
-			return p
-		}
-	}
-	// macOS / Linux common locations
-	for _, p := range []string{
-		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-		"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-		"/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser",
-	} {
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			return p
-		}
-	}
-	return ""
+// browserCandidate is one browser executable ensureBrowser may drive.
+type browserCandidate struct {
+	Name string // "Edge", "Chrome", "Chromium" or "ACE_BROWSER_PATH"
+	Path string
 }
 
-// ensureBrowser lazily launches a persistent headless browser and returns a
-// base context to derive per-lookup tabs from. Reused across lookups so the
-// ~1s startup is paid only once.
-func ensureBrowser() (context.Context, error) {
-	browserMu.Lock()
-	defer browserMu.Unlock()
-	if browserCtx != nil {
-		return browserCtx, nil
+func (c browserCandidate) String() string { return c.Name + " (" + c.Path + ")" }
+
+// browserCandidates lists the Chromium-based browsers to try, in order: Edge
+// first (always present on Windows 10/11), then Chrome. A store PC once had
+// Edge refuse to start headless ("chrome failed to start") while Chrome would
+// have worked, and lookups silently fell back to direct HTTP, so every
+// installed browser gets a turn. ACE_BROWSER_PATH overrides (used in tests).
+var browserCandidates = func() []browserCandidate {
+	if p := os.Getenv("ACE_BROWSER_PATH"); p != "" {
+		return []browserCandidate{{"ACE_BROWSER_PATH", p}}
 	}
-	if browserFailMsg != "" && time.Since(browserFailAt) < browserRetryAfter {
-		return nil, fmt.Errorf("%s (retrying in a couple of minutes)", browserFailMsg)
+	var out []browserCandidate
+	seen := map[string]bool{}
+	add := func(name, p string) {
+		if p != "" && !seen[p] {
+			seen[p] = true
+			out = append(out, browserCandidate{name, p})
+		}
 	}
-	exec := browserExecPath()
-	if exec == "" {
-		return nil, browserFailure("no Edge/Chrome found to drive lookups")
+	add("Edge", findWindowsBrowser("msedge.exe"))
+	add("Chrome", findWindowsBrowser("chrome.exe"))
+	// macOS / Linux common locations
+	for _, c := range []browserCandidate{
+		{"Edge", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"},
+		{"Chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"},
+		{"Edge", "/usr/bin/microsoft-edge"},
+		{"Chrome", "/usr/bin/google-chrome"},
+		{"Chromium", "/usr/bin/chromium"},
+		{"Chromium", "/usr/bin/chromium-browser"},
+	} {
+		if st, err := os.Stat(c.Path); err == nil && !st.IsDir() {
+			add(c.Name, c.Path)
+		}
 	}
+	return out
+}
+
+// browserStartTimeout bounds one browser launch attempt.
+const browserStartTimeout = 25 * time.Second
+
+// startBrowser launches one headless browser and returns the context that
+// owns it plus its cancel funcs (outermost last). A variable so tests can
+// exercise the Edge-then-Chrome order without launching anything.
+var startBrowser = func(execPath string) (context.Context, []func(), error) {
 	opts := append(chromedp.DefaultExecAllocatorOptions[:],
-		chromedp.ExecPath(exec),
+		chromedp.ExecPath(execPath),
 		chromedp.Flag("headless", "new"),
 		chromedp.Flag("no-sandbox", true),
 		chromedp.Flag("disable-gpu", true),
@@ -184,26 +194,59 @@ func ensureBrowser() (context.Context, error) {
 		if err != nil {
 			cancelCtx()
 			cancelAlloc()
-			return nil, browserFailure(fmt.Sprintf("could not start browser: %v", err))
+			return nil, nil, err
 		}
-	case <-time.After(25 * time.Second):
+	case <-time.After(browserStartTimeout):
 		cancelCtx()
 		cancelAlloc()
-		return nil, browserFailure("browser start timed out")
+		return nil, nil, fmt.Errorf("start timed out after %v", browserStartTimeout)
 	}
-	browserCtx = ctx
-	browserCancels = []func(){cancelCtx, cancelAlloc}
-	browserFailMsg = ""
-	browserGen++
-	go watchBrowserIdle(browserGen)
-	return browserCtx, nil
+	return ctx, []func(){cancelCtx, cancelAlloc}, nil
 }
 
-// browserFailure records a launch failure (starting the retry cooldown) and
-// returns it as the error, keeping the original reason for diagnostics.
-func browserFailure(msg string) error {
+// ensureBrowser lazily launches a persistent headless browser and returns a
+// base context to derive per-lookup tabs from. Reused across lookups so the
+// ~1s startup is paid only once.
+func ensureBrowser() (context.Context, error) {
+	browserMu.Lock()
+	defer browserMu.Unlock()
+	if browserCtx != nil {
+		return browserCtx, nil
+	}
+	if browserFailMsg != "" && time.Since(browserFailAt) < browserRetryAfter {
+		return nil, fmt.Errorf("%s (retrying in a couple of minutes)", browserFailMsg)
+	}
+	cands := browserCandidates()
+	if len(cands) == 0 {
+		return nil, browserFailure("no Edge/Chrome found to drive lookups", nil)
+	}
+	var tried, errs []string
+	for _, c := range cands {
+		tried = append(tried, c.String())
+		ctx, cancels, err := startBrowser(c.Path)
+		if err != nil {
+			log.Printf("lookup browser %s failed to start: %v", c, err)
+			errs = append(errs, fmt.Sprintf("%s: %v", c.Name, err))
+			continue
+		}
+		browserCtx = ctx
+		browserCancels = cancels
+		browserFailMsg = ""
+		browserGen++
+		go watchBrowserIdle(browserGen)
+		health.noteBrowserStarted(c.String(), tried)
+		return browserCtx, nil
+	}
+	return nil, browserFailure("could not start browser — "+strings.Join(errs, "; "), tried)
+}
+
+// browserFailure records a launch failure (starting the retry cooldown and
+// the lookup-health reason) and returns it as the error, keeping the
+// original reason for diagnostics. Callers hold browserMu.
+func browserFailure(msg string, tried []string) error {
 	browserFailMsg = msg
 	browserFailAt = time.Now()
+	health.noteBrowserFailed(msg, tried)
 	return fmt.Errorf("%s", msg)
 }
 

@@ -111,15 +111,11 @@ async function extraMarkup(x, i, r, opts) {
   return `<g data-extra="${i}">${m}</g>`;
 }
 
-/* Render a sign of type t with its customizations at Win × Hin inches. */
-async function renderCustomized(t, spec, Win, Hin) {
-  if (!isCustomized(spec)) return t.render(spec, Win, Hin);
-  const W = Win * PPI, H = Hin * PPI;
-  const all = Array.isArray(spec.extras) ? spec.extras : [];
-  const extras = validExtras(spec);
+/* "Make room" bands come off the edges in list order; the sign itself
+   keeps at least half of each dimension. Returns the sign's own rect
+   (rx, ry, rw, rh) and the bands. */
+function dockBands(extras, W, H) {
   const m = frameMargin(W, H);
-  // "Make room" bands come off the edges in list order; the sign itself
-  // keeps at least half of each dimension
   let rx = 0, ry = 0, rw = W, rh = H;
   const bands = [];
   for (const x of extras) {
@@ -141,6 +137,25 @@ async function renderCustomized(t, spec, Win, Hin) {
       rw -= bw;
     }
   }
+  return { rx, ry, rw, rh, bands };
+}
+
+/* The size (inches) the sign itself renders at once docked extras have
+   taken their bands — what signLeftOff() lays out. */
+function customInnerSize(spec, Win, Hin) {
+  if (!isCustomized(spec)) return { w: Win, h: Hin };
+  const d = dockBands(validExtras(spec), Win * PPI, Hin * PPI);
+  return { w: d.rw / PPI, h: d.rh / PPI };
+}
+
+/* Render a sign of type t with its customizations at Win × Hin inches. */
+async function renderCustomized(t, spec, Win, Hin) {
+  if (!isCustomized(spec)) return t.render(spec, Win, Hin);
+  const W = Win * PPI, H = Hin * PPI;
+  const all = Array.isArray(spec.extras) ? spec.extras : [];
+  const extras = validExtras(spec);
+  const m = frameMargin(W, H);
+  const { rx, ry, rw, rh, bands } = dockBands(extras, W, H);
   // the docked band panels sit flush with the sign's own frame line
   for (const b of bands) {
     if (b.x.dock === "top") b.r.h -= m * 0.5;

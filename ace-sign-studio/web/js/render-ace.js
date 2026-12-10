@@ -24,6 +24,14 @@ const GRAY5 = "#BCBEC0";
    top line as the big dollar digits — eyeballed offsets drift as soon as
    the glyph sizes differ, so compute the baseline from these. */
 const DIGIT_TOP_EM = 0.721;
+
+/* Smallest text any sign prints: 7 pt (1 pt = 1/72", the renderer works in
+   96 px/in, so 7 pt = 9.33 px). Below that the SKU line, "No returns" and
+   the STIHL tables stop being readable on a 5×3 shelf sign. Text that
+   can't fit at this size is left off at that size instead of shrinking
+   further — signLeftOff() names what was left off, for the editor. */
+const MIN_TEXT_PT = 7;
+const MIN_TEXT = (MIN_TEXT_PT * PPI) / 72;
 const DOLLAR_TOP_EM = 0.823;
 
 /* Baseline y for a superscript glyph (its own size `glyphSize`, top of ink
@@ -135,11 +143,13 @@ function signHeader(W, H, frame, logoURI, datesText, small, noLogo, logoScale) {
     }
     markup += `</g>`;
   }
-  const pillSize = Math.max(9, Math.min(16, H * 0.024));
+  const pillSize = Math.max(MIN_TEXT, Math.min(16, H * 0.024));
   const pill = datePill(W - m - pad, m + pad, datesText, pillSize);
   markup += pill.markup;
   const headH = noLogo ? (datesText ? pill.h : 0) : logoH;
-  return { markup, contentTop: m + pad + headH + Math.max(6, H * 0.012) };
+  // innerTop / logoRight / pillH let a side-by-side layout run its text
+  // column up beside the logo when nothing else sits there
+  return { markup, contentTop: m + pad + headH + Math.max(6, H * 0.012), innerTop: m + pad, logoRight: noLogo ? 0 : m + pad + logoW, pillH: pill.h };
 }
 
 /* Brand red price block: [pre]$ DD ⁰⁰ [suffix under cents].
@@ -153,7 +163,7 @@ function priceBlockMarkup(cx, top, price, targetH, maxW, opts) {
     const curW = textWidth("$", "RobotoBlack", s * 0.55);
     const dW = textWidth(mp.d, "RobotoBlack", s);
     const cW = mp.c ? textWidth(mp.c, "RobotoBlack", s * 0.45) : 0;
-    const sufW = o.suffixWord ? Math.max(cW, textWidth(o.suffixWord, "RobotoBold", s * 0.17)) : cW;
+    const sufW = o.suffixWord ? Math.max(cW, textWidth(o.suffixWord, "RobotoBold", Math.max(MIN_TEXT, s * 0.17))) : cW;
     const padX = s * 0.22;
     const inner = preW + curW + dW + Math.max(cW, sufW) + s * 0.06;
     return { w: inner + 2 * padX, padX, preW, curW, dW, cW };
@@ -177,7 +187,7 @@ function priceBlockMarkup(cx, top, price, targetH, maxW, opts) {
     m += svgText(cur, supBaseline(baseline, S, S * 0.45, DIGIT_TOP_EM), mp.c, "RobotoBlack", S * 0.45, "#fff", { anchor: "start", field: o.field || "price" });
   }
   if (o.suffixWord) {
-    m += svgText(cur, top + blockH - S * 0.18, o.suffixWord, "RobotoBold", S * 0.17, "#fff", { anchor: "start", field: o.suffixField });
+    m += svgText(cur, top + blockH - S * 0.18, o.suffixWord, "RobotoBold", Math.max(MIN_TEXT, S * 0.17), "#fff", { anchor: "start", field: o.suffixField });
   }
   return { markup: m, w: mtr.w, h: blockH };
 }
@@ -232,11 +242,62 @@ function imageMarkup(dataURI, natural, cx, top, maxW, maxH) {
   };
 }
 
-/* Name block: up to 2 balanced lines, RobotoBold. Returns markup + height. */
-function nameBlock(cx, top, name, maxW, targetSize, minSize) {
+/* Lines + size for a product name: up to maxLines balanced lines at the
+   largest size ≤ target that fits maxW. A name that would need text
+   smaller than MIN_TEXT instead wraps onto as many lines as it takes at
+   MIN_TEXT. h is the block height (lines × 1.16 em). */
+function fitName(name, target, maxW, maxLines, family) {
+  const fam = family || "RobotoBold";
+  const fit = balancedLines(name, fam, target, maxW, Math.min(2, maxLines || 2));
+  const words = String(name).trim().split(/\s+/);
+  if (fit.lines.length === 2 && !String(name).includes("\n")) {
+    // of the splits that print at this size, the most even one
+    let bestI = -1, bestW = Infinity;
+    for (let i = 1; i < words.length; i++) {
+      const w = Math.max(textWidth(words.slice(0, i).join(" "), fam, 100), textWidth(words.slice(i).join(" "), fam, 100));
+      if (w < bestW) { bestW = w; bestI = i; }
+    }
+    if (bestI > 0 && (maxW / bestW) * 100 >= fit.size * 0.999) fit.lines = [words.slice(0, bestI).join(" "), words.slice(bestI).join(" ")];
+  }
+  if ((maxLines || 2) >= 3 && words.length >= 3 && !String(name).includes("\n")) {
+    // three balanced lines, when they print clearly bigger than two
+    const w1 = words.map((w) => textWidth(w, fam, 100));
+    const sp = textWidth(" ", fam, 100);
+    const lw = (a, b) => w1.slice(a, b).reduce((x, y) => x + y, 0) + sp * (b - a - 1);
+    let best = null;
+    for (let i = 1; i < words.length - 1; i++) {
+      for (let j = i + 1; j < words.length; j++) {
+        const widest = Math.max(lw(0, i), lw(i, j), lw(j, words.length));
+        if (!best || widest < best.widest) best = { widest, i, j };
+      }
+    }
+    const size3 = Math.min(target, (maxW / best.widest) * 100);
+    if (size3 > fit.size * 1.04) {
+      fit.size = size3;
+      fit.lines = [words.slice(0, best.i).join(" "), words.slice(best.i, best.j).join(" "), words.slice(best.j).join(" ")];
+    }
+  }
+  if (fit.size < MIN_TEXT) {
+    const lines = [];
+    let cur = "";
+    for (const w of String(name).trim().split(/\s+/)) {
+      const t = cur ? cur + " " + w : w;
+      if (cur && textWidth(t, fam, MIN_TEXT) > maxW) { lines.push(cur); cur = w; } else cur = t;
+    }
+    if (cur) lines.push(cur);
+    fit.size = MIN_TEXT;
+    fit.lines = lines;
+  }
+  fit.h = fit.lines.length * fit.size * 1.16;
+  return fit;
+}
+
+/* Name block: up to 2 (or maxLines) balanced lines, RobotoBold. Returns
+   markup + height. */
+function nameBlock(cx, top, name, maxW, targetSize, minSize, maxLines) {
   if (!name) return { markup: "", h: 0 };
-  const fit = balancedLines(name, "RobotoBold", targetSize, maxW, 2);
-  const size = Math.max(minSize || 9, fit.size);
+  const fit = fitName(name, targetSize, maxW, maxLines || 2);
+  const size = Math.max(minSize || MIN_TEXT, fit.size);
   const lineGap = size * 0.16;
   let markup = `<g data-elem="name">`;
   let y = top + size * 0.85;
@@ -261,7 +322,8 @@ function skuFooter(W, H, frame, sku, detail, storeLine, barcode, scale, qrURL) {
   const m = frame.margin;
   const cx = W / 2;
   let markup = `<g data-elem="footer">`;
-  const skuSize = Math.max(7, Math.min(Math.max(8.5, Math.min(15, H * 0.023)) * f, H * 0.04));
+  const skuSize = Math.max(MIN_TEXT, Math.min(Math.max(8.5, Math.min(15, H * 0.023)) * f, H * 0.04));
+  const leftOff = [];
   const bottomPad = Math.max(6, H * 0.014);
   let y = H - m - bottomPad;
 
@@ -282,9 +344,12 @@ function skuFooter(W, H, frame, sku, detail, storeLine, barcode, scale, qrURL) {
   const centerAvail = W - 2 * (m + 10) - (qrSize ? 2 * (qrSize + 8) : 0);
 
   if (storeLine) {
-    const s = skuSize * 0.72;
-    markup += svgText(cx, y, storeLine, "RobotoMedium", Math.min(s, fitTextSize(storeLine, "RobotoMedium", s, centerAvail)), GRAY5);
-    y -= s * 1.45;
+    const s = Math.max(MIN_TEXT, skuSize * 0.72);
+    const ss = Math.min(s, fitTextSize(storeLine, "RobotoMedium", s, centerAvail, 1));
+    if (ss >= MIN_TEXT - 0.01) {
+      markup += svgText(cx, y, storeLine, "RobotoMedium", ss, GRAY5);
+      y -= s * 1.45;
+    } else leftOff.push("Store name line");
   }
   if (sku) {
     let drewBars = false;
@@ -294,7 +359,7 @@ function skuFooter(W, H, frame, sku, detail, storeLine, barcode, scale, qrURL) {
       const bcH = Math.min(H * 0.07, Math.max(12, Math.max(15, Math.min(30, H * 0.045)) * f));
       // width grows gently with the slider — bar spacing stays scannable
       const bw = Math.min(W * 0.5, Math.max(112, W * 0.24) * (0.6 + 0.4 * f));
-      const dsize = skuSize * 0.95;
+      const dsize = Math.max(MIN_TEXT, skuSize * 0.95);
       const barsTop = y - dsize * 1.05 - bcH;
       const bc = code128Rects(sku, cx - bw / 2, barsTop, bw, bcH, INK);
       if (bc) {
@@ -310,14 +375,27 @@ function skuFooter(W, H, frame, sku, detail, storeLine, barcode, scale, qrURL) {
     }
   }
   if (detail) {
-    const ds = Math.min(skuSize * 0.92, fitTextSize(detail, "RobotoMedium", skuSize * 0.92, centerAvail));
-    markup += svgText(cx, y, detail, "RobotoMedium", ds, GRAY11, { field: "detail" });
-    y -= skuSize * 1.4;
+    const d0 = Math.max(MIN_TEXT, skuSize * 0.92);
+    const ds = Math.min(d0, fitTextSize(detail, "RobotoMedium", d0, centerAvail, 1));
+    if (ds >= MIN_TEXT - 0.01) {
+      markup += svgText(cx, y, detail, "RobotoMedium", ds, GRAY11, { field: "detail" });
+      y -= Math.max(skuSize, ds) * 1.4;
+    } else leftOff.push("Detail line");
   }
   // the QR sits beside the footer stack, not in it — reserve enough for
   // whichever is taller so content above never runs into the QR corner
   const reserved = Math.max((H - m) - y, qrSize ? qrSize + 12 + bottomPad : 0);
-  return { markup: markup + `</g>`, reserved };
+  return { markup: markup + `</g>`, reserved, leftOff };
+}
+
+/* Which side-by-side arrangement a product sign uses, or null for the
+   stacked (photo on top) layout. See productSignTemplate. */
+function sideArrangement(spec, W, H, hasImage, hasArrow) {
+  if (!hasImage) return null;
+  const a = spec && spec.arrange;
+  if (a === "photo-left" || a === "photo-right") return a;
+  if (hasArrow || a === "photo-top") return null;
+  return W > H ? "photo-left" : null;
 }
 
 /* ---------- generic product-sign template ----------
@@ -360,42 +438,59 @@ async function productSignTemplate(spec, Win, Hin, priceAreaFrac, priceArea, opt
   const scName = elemScale(spec, "name");
   const scPrice = elemScale(spec, "price");
 
-  // Arrangement (editor's Layout picker): the photo in its own column
-  // beside the name + price, instead of stacked above them.
-  const side = !o.noImage && imgURI && (spec.arrange === "photo-left" || spec.arrange === "photo-right") ? spec.arrange : null;
+  // Arrangement (editor's Look tab): the photo in its own column beside the
+  // name + price, instead of stacked above them. spec.arrange:
+  //   missing / "" / "auto" — automatic: landscape sizes with a photo put
+  //     it on the left (the price gets the whole right half); portrait
+  //     sizes stack it on top. Signs saved before 5.2 have no arrange, so
+  //     they get the automatic layout too.
+  //   "photo-top" — always stacked, even on a landscape size
+  //   "photo-left" / "photo-right" — always side by side
+  // Arrow signs keep their stacked layout (the arrow owns one side).
+  const side = sideArrangement(spec, W, H, !!imgURI && !o.noImage, !!arrowCol);
   if (side) {
     const left = cx - maxW / 2;
     const gapX = Math.max(10, maxW * 0.04);
-    const imgColW = Math.max(maxW * 0.22, Math.min(maxW * 0.62, maxW * 0.42 * scImage));
+    // automatic gives the price a little more of the width than a chosen
+    // side arrangement (which keeps its pre-5.2 proportions)
+    const autoSide = spec.arrange !== "photo-left" && spec.arrange !== "photo-right";
+    const imgColW = Math.max(maxW * 0.22, Math.min(maxW * 0.62, maxW * (autoSide ? 0.36 : 0.42) * scImage));
     const textW = maxW - imgColW - gapX;
     const imgCx = side === "photo-left" ? left + imgColW / 2 : left + maxW - imgColW / 2;
     const textCx = side === "photo-left" ? left + imgColW + gapX + textW / 2 : left + textW / 2;
+    // with the logo over the photo and no date pill, the text column runs
+    // up beside the logo — on a 5×3 that's a third more height for the price
+    const besideLogo = side === "photo-left" && !header.pillH && header.logoRight <= left + imgColW + gapX * 0.5;
+    const textTop = besideLogo ? header.innerTop : contentTop;
+    const textH = contentBottom - textTop;
     const gapY = Math.max(5, H * 0.012);
     let mk = frame.markup + header.markup;
     mk += imageMarkup(imgURI, imgNat, imgCx, contentTop, imgColW, contentH).markup;
-    const nameTarget2 = Math.max(13, H * 0.07) * scName;
-    const probe = (target) => {
-      if (!spec.name) return { size: 0, lines: [], h: 0 };
-      const p = balancedLines(spec.name, "RobotoBold", target, textW, 3);
-      p.h = p.lines.length * (Math.max(9, p.size) * 1.16);
-      return p;
-    };
-    let nf = probe(nameTarget2);
-    let priceH = priceAreaFrac > 0 ? contentH * Math.min(0.75, Math.max(0.45, priceAreaFrac * 1.3)) * scPrice : 0;
-    const room = contentH - gapY * 2;
-    if (nf.h + priceH > room) {
-      const k = room / (nf.h + priceH);
-      priceH *= k;
-      nf = probe(Math.max(9, nameTarget2 * k));
+    const probe = (t) => (spec.name ? fitName(spec.name, t, textW, 3) : { size: 0, lines: [], h: 0 });
+    const room = textH - (spec.name && priceAreaFrac > 0 ? gapY : 0);
+    // the name takes at most about a third of the column; the price area
+    // gets everything else
+    let nameT = Math.max(13, H * 0.07) * scName;
+    let nf = probe(nameT);
+    const nameCap = priceAreaFrac > 0 ? room * Math.min(0.55, 0.34 * scName) : room;
+    for (let i = 0; i < 8 && nf.h > nameCap && nf.size > MIN_TEXT; i++) {
+      nameT = Math.max(MIN_TEXT, Math.min(nameT * 0.92, nf.size * Math.sqrt(nameCap / nf.h)));
+      nf = probe(nameT);
     }
-    let y = contentTop + Math.max(0, (contentH - nf.h - priceH - (spec.name && priceH ? gapY : 0)) / 2);
+    let priceFull = priceAreaFrac > 0 ? Math.max(24, room - nf.h) : 0;
+    // a price the column width holds back doesn't need all that height:
+    // the name and price then sit together, centered in the column
+    if (o.priceNeed && priceFull > 24) priceFull = Math.max(24, Math.min(priceFull, o.priceNeed(textW, priceFull)));
+    const priceH = scPrice < 1 ? Math.max(24, priceFull * scPrice) : priceFull;
+    const used = nf.h + priceH + (spec.name && priceH ? gapY : 0);
+    let y = textTop + Math.max(0, (textH - used) / 2);
     if (spec.name) {
-      const nb = nameBlock(textCx, y, spec.name, textW, nf.size);
+      const nb = nameBlock(textCx, y, spec.name, textW, nf.size, undefined, 3);
       mk += nb.markup;
       y += nb.h + gapY;
     }
     if (priceAreaFrac > 0) {
-      const pa = priceArea(textCx, y, textW, Math.max(24, priceH), spec);
+      const pa = priceArea(textCx, y, textW, priceH, spec, { side: true });
       mk += `<g data-elem="price">${pa.markup}</g>`;
     }
     mk += footer.markup;
@@ -404,12 +499,7 @@ async function productSignTemplate(spec, Win, Hin, priceAreaFrac, priceArea, opt
 
   const nameTarget = Math.max(13, H * 0.058);
   const gap = Math.max(5, H * 0.012);
-  const probeName = (target) => {
-    if (!spec.name) return { size: 0, lines: [], h: 0 };
-    const p = balancedLines(spec.name, "RobotoBold", target, maxW, 2);
-    p.h = p.lines.length * (Math.max(9, p.size) * 1.16);
-    return p;
-  };
+  const probeName = (target) => (spec.name ? fitName(spec.name, target, maxW, 2) : { size: 0, lines: [], h: 0 });
 
   // Base allocation (all sliders at 100%): name measured first so the
   // image can absorb leftover space, price area a fixed fraction.
@@ -429,7 +519,7 @@ async function productSignTemplate(spec, Win, Hin, priceAreaFrac, priceArea, opt
     const k = room / want;
     priceH *= k;
     imgH *= k;
-    nameFit = probeName(Math.max(9, nameTarget * scName * k));
+    nameFit = probeName(Math.max(MIN_TEXT, nameTarget * scName * k));
   }
 
   let y = contentTop;
@@ -455,7 +545,7 @@ async function productSignTemplate(spec, Win, Hin, priceAreaFrac, priceArea, opt
     // a centered share of that instead of stretching back to fill it
     const remaining = Math.max(24, contentBottom - y);
     const availH = scPrice < 1 ? Math.max(24, remaining * scPrice) : remaining;
-    const pa = priceArea(cx, y + (remaining - availH) / 2, maxW, availH, spec);
+    const pa = priceArea(cx, y + (remaining - availH) / 2, maxW, availH, spec, { wide: W > H && !imgURI });
     markup += `<g data-elem="price">${pa.markup}</g>`;
   }
   markup += footer.markup;
@@ -506,6 +596,73 @@ async function renderSignSVG(typeId, spec, sizeId) {
   return withCutGuide(svg, size.w, size.h, size.cut);
 }
 
+/* ---------- parts left off at a size ----------
+   signLeftOff(typeId, sizeId, spec) → ["Bar & Chain table", …]: the parts
+   of this sign that don't print at this size because their text can't fit
+   at the 7 pt minimum (MIN_TEXT). Empty when everything prints. Same rules
+   the renderers use, run without drawing (synchronous and cheap), so the
+   editor can show "Left off at this size: …" under the preview. Labels:
+     "Bar & Chain table", "Fits box" / "Works with box" / "Comes with box"
+     (STIHL Product), "Features line" (STIHL Product), "Detail line",
+     "Store name line", "Small line" (Big Text message); a Multi Product
+     sheet prefixes "Product N: ". */
+function signLeftOff(typeId, sizeId, spec) {
+  try {
+    const t = typeById(typeId);
+    if (!t || !spec) return [];
+    const size = sizeById(sizeId);
+    let w = size.w - 2 * (size.cut || 0), h = size.h - 2 * (size.cut || 0);
+    if (typeof customInnerSize === "function") ({ w, h } = customInnerSize(spec, w, h));
+    const s = Object.assign({}, spec);
+    const hide = s.hide;
+    delete s.hide;
+    applyHiddenFields(s, hide);
+    if (!s.storeLine && typeof Settings !== "undefined" && Settings.get && Settings.get().printStoreLine) s.storeLine = Settings.get().storeLine;
+    return Array.from(new Set(leftOffFor(t.id, s, w * PPI, h * PPI)));
+  } catch (e) {
+    return [];
+  }
+}
+
+function leftOffFor(typeId, s, W, H) {
+  if (typeId === "stihl_product") return stihlProductPlan(s, W, H).leftOff;
+  if (typeId === "multi") {
+    const products = normalizeMultiProducts(s);
+    let top = 0;
+    if (s.showLogo !== false) {
+      const m = multiCellRects(products.length, W, H, 0).margin;
+      let logoH = Math.max(22, Math.min(H * 0.1, 84)) * elemScale(s, "logo");
+      logoH = Math.max(16, Math.min(logoH, H * 0.25, ((W - 2 * m) * 0.4) / 1.856));
+      top = m + logoH;
+    }
+    const { cells } = multiCellRects(products.length, W, H, top);
+    const out = [];
+    products.forEach((p, i) => {
+      const sub = Object.assign({}, p.spec);
+      const hide = sub.hide;
+      delete sub.hide;
+      applyHiddenFields(sub, hide);
+      sub.showLogo = false;
+      if (s.storeLine) sub.storeLine = s.storeLine;
+      for (const l of leftOffFor(p.typeId, sub, cells[i].w, cells[i].h)) out.push(`Product ${i + 1}: ${l}`);
+    });
+    return out;
+  }
+  const frame = signFrame(W, H);
+  const sc = elemScale(s, "footer");
+  if (typeId === "text_only" || (typeId === "big_text" && s.mode === "message")) {
+    const footer = skuFooter(W, H, frame, s.sku, "", s.storeLine, false, sc);
+    const out = footer.leftOff.slice();
+    if (s.detail) {
+      const header = signHeader(W, H, frame, null, formatSaleDates(s.startDate, s.endDate), Math.min(W, H) / PPI <= 5.6, s.showLogo === false, elemScale(s, "logo"));
+      const contentH = H - frame.margin - footer.reserved - header.contentTop;
+      if (!textOnlySmallLine(s, contentH, W - 2 * frame.margin - 2 * Math.max(10, W * 0.03))) out.push("Small line");
+    }
+    return out;
+  }
+  return skuFooter(W, H, frame, s.sku, s.detail, s.storeLine, s.barcode, sc, qrURLFor(s)).leftOff;
+}
+
 /* ---------- logo ---------- */
 let _logoURI = null;
 async function getLogoURI() {
@@ -522,9 +679,13 @@ const AceRenderers = {};
 /* Regular price — plain red price, superscript cents, optional unit. */
 /* The bare red price line used by Regular Price and the arrow signs:
    $ DD ⁰⁰ with an optional unit under the cents, centered in the box. */
-function bigPriceMarkup(cx, top, availW, availH, spec) {
+function bigPriceFit(availW, availH, spec, ctx) {
   const mp = moneyParts(spec.price);
-  let S = Math.min(availH * 0.82, 200);
+  // 200 px keeps a portrait sign's price in proportion with its photo; a
+  // landscape sign's price column (photo-left, or no photo at all) is
+  // free to grow until the width stops it
+  const c = ctx || {};
+  let S = Math.min(availH * 0.82, c.side || c.wide ? Infinity : 200);
   // The unit label shares the cents column, so the fit must budget for
   // whichever is wider — a wide unit ("per gallon") otherwise extends
   // past the frame on a width-limited price.
@@ -532,9 +693,20 @@ function bigPriceMarkup(cx, top, availW, availH, spec) {
     textWidth("$", "RobotoBlack", s * 0.55) + textWidth(mp.d, "RobotoBlack", s) +
     Math.max(
       mp.c ? textWidth(mp.c, "RobotoBlack", s * 0.45) : 0,
-      spec.unit ? textWidth(String(spec.unit), "RobotoBold", s * 0.16) : 0
+      spec.unit ? textWidth(String(spec.unit), "RobotoBold", Math.max(MIN_TEXT, s * 0.16)) : 0
     ) + s * 0.08;
   if (measure(S) > availW) S *= availW / measure(S);
+  return { mp, S, measure };
+}
+
+/* The height the big price actually uses in an availW × availH box (less
+   than availH once the width holds it back). */
+function bigPriceNeed(availW, availH, spec, ctx) {
+  return Math.min(availH, bigPriceFit(availW, availH, spec, ctx).S / 0.82);
+}
+
+function bigPriceMarkup(cx, top, availW, availH, spec, ctx) {
+  const { mp, S, measure } = bigPriceFit(availW, availH, spec, ctx);
   const w = measure(S);
   const x0 = cx - w / 2;
   const base = top + (availH - S * 1.05) / 2 + S * 0.9;
@@ -543,13 +715,14 @@ function bigPriceMarkup(cx, top, availW, availH, spec) {
   m += svgText(cur, base, mp.d, "RobotoBlack", S, ACE_RED, { anchor: "start", field: "price" });
   cur += textWidth(mp.d, "RobotoBlack", S) + S * 0.08;
   if (mp.c) m += svgText(cur, supBaseline(base, S, S * 0.45, DIGIT_TOP_EM), mp.c, "RobotoBlack", S * 0.45, ACE_RED, { anchor: "start", field: "price" });
-  if (spec.unit) m += svgText(cur, base, spec.unit, "RobotoBold", S * 0.16, GRAY11, { anchor: "start", field: "unit" });
+  if (spec.unit) m += svgText(cur, base, spec.unit, "RobotoBold", Math.max(MIN_TEXT, S * 0.16), GRAY11, { anchor: "start", field: "unit" });
   return m;
 }
 
 AceRenderers.regular = (spec, W, H) =>
-  productSignTemplate(spec, W, H, String(spec.price || "").trim() ? 0.38 : 0, (cx, top, availW, availH) =>
-    ({ markup: bigPriceMarkup(cx, top, availW, availH, spec), h: availH }));
+  productSignTemplate(spec, W, H, String(spec.price || "").trim() ? 0.38 : 0, (cx, top, availW, availH, s, ctx) =>
+    ({ markup: bigPriceMarkup(cx, top, availW, availH, spec, ctx), h: availH }),
+  { priceNeed: (availW, availH) => bigPriceNeed(availW, availH, spec, { side: true }) });
 
 /* Directional price signs — Regular Price plus a large Ace-red block arrow
    pointing at the product (hang or shelf-clip the sign beside, above, or
@@ -736,15 +909,15 @@ AceRenderers.two_for = (spec, W, H) =>
 AceRenderers.instant_savings = (spec, W, H) =>
   productSignTemplate(spec, W, H, String(spec.price || "").trim() ? 0.55 : 0.4, (cx, top, availW, availH, s) => {
     const hasPrice = !!String(s.price || "").trim();
-    let rw = Math.max(9, availH * 0.075);
+    let rw = Math.max(MIN_TEXT, availH * 0.075);
     const rwW = textWidth("ACE REWARDS EXCLUSIVE*", "RobotoBold", rw) * 1.08; // + letter spacing
-    if (rwW > availW * 0.94) rw *= (availW * 0.94) / rwW;
+    if (rwW > availW * 0.94) rw = Math.max(MIN_TEXT, rw * (availW * 0.94) / rwW);
     let saveSize = Math.max(13, availH * (hasPrice ? 0.15 : 0.24));
     {
       // the SAVE / $X group is linear in saveSize: scale it to fit the width
       const sv0 = parseFloat(String(s.savings || "0").replace(/[^0-9.]/g, "")) || 0;
       const amt0 = String(s.savings || "").trim() ? "$" + (Number.isInteger(sv0) ? String(sv0) : sv0.toFixed(2)) : "$__";
-      const per = Math.max(textWidth("SAVE", "RobotoBlack", 100), textWidth("INSTANTLY", "RobotoBlack", 52)) / 100 +
+      const per = Math.max(textWidth("SAVE", "RobotoBlack", 100), textWidth("INSTANTLY", "RobotoBlack", 52) * Math.max(1, MIN_TEXT / (saveSize * 0.52))) / 100 +
         0.3 + (textWidth(amt0, "RobotoBlack", 155) / 100 + 1.55 * 0.36);
       saveSize = Math.min(saveSize, (availW * 0.94) / per);
     }
@@ -767,13 +940,14 @@ AceRenderers.instant_savings = (spec, W, H) =>
     const amt = String(s.savings || "").trim()
       ? "$" + (Number.isInteger(sv) ? String(sv) : sv.toFixed(2))
       : "$__"; // half-typed sign should look unfinished, not like a $0 offer
-    const saveW = Math.max(textWidth("SAVE", "RobotoBlack", saveSize), textWidth("INSTANTLY", "RobotoBlack", saveSize * 0.52));
+    const instS = Math.max(MIN_TEXT, saveSize * 0.52);
+    const saveW = Math.max(textWidth("SAVE", "RobotoBlack", saveSize), textWidth("INSTANTLY", "RobotoBlack", instS));
     const amtS = saveSize * 1.55;
     const amtW = textWidth(amt, "RobotoBlack", amtS) + amtS * 0.36;
     const grpW = saveW + saveSize * 0.3 + amtW;
     const gx = cx - grpW / 2;
     m += svgText(gx + saveW, y + saveSize, "SAVE", "RobotoBlack", saveSize, INK, { anchor: "end" });
-    m += svgText(gx + saveW, y + saveSize + saveSize * 0.62, "INSTANTLY", "RobotoBlack", saveSize * 0.52, ACE_RED, { anchor: "end" });
+    m += svgText(gx + saveW, y + saveSize + Math.max(saveSize * 0.62, instS * 1.15), "INSTANTLY", "RobotoBlack", instS, ACE_RED, { anchor: "end" });
     const abH = amtS * 1.1;
     m += roundRect(gx + saveW + saveSize * 0.3, y, amtW, abH, 0, ACE_RED);
     m += svgText(gx + saveW + saveSize * 0.3 + amtW / 2, y + abH / 2 + amtS * 0.36, amt, "RobotoBlack", amtS, "#fff", { field: "savings" });
@@ -792,16 +966,28 @@ AceRenderers.instant_savings = (spec, W, H) =>
 /* Was / Now — clearance pricing: THIS UNIT ONLY chip, struck WAS price,
    red block "NOW $00⁰⁰". */
 AceRenderers.was_now = (spec, W, H) =>
-  productSignTemplate(spec, W, H, 0.5, (cx, top, availW, availH, s) => {
+  productSignTemplate(spec, W, H, 0.5, (cx, top, availW, availH, s, ctx) => {
     const showChip = s.unitOnly !== false;
-    const chipSize = Math.max(10, chipFitSize("THIS UNIT ONLY", availH * 0.115, availW));
-    const wasSize = Math.max(11, availH * 0.155);
-    const noteSize = Math.max(8.5, availH * 0.072);
-    const blockH = availH * (showChip ? 0.42 : 0.5);
-    const parts = [];
-    if (showChip) parts.push(chipSize * 1.52);
-    parts.push(wasSize * 1.3, blockH, noteSize * 1.5);
-    const st = stack(top, availH, parts, 0.05);
+    // a wide, photo-less price area is short for its width: the NOW block
+    // gets a bigger share of the height (it can use the width) and the
+    // chip and WAS line a smaller one
+    const wide = !!(ctx && ctx.wide);
+    let chipSize = Math.max(10, chipFitSize("THIS UNIT ONLY", availH * (wide ? 0.095 : 0.115), availW));
+    let wasSize = Math.max(11, availH * (wide ? 0.125 : 0.155));
+    let noteSize = Math.max(MIN_TEXT, availH * (wide ? 0.062 : 0.072));
+    let blockH = availH * (showChip ? (wide ? 0.54 : 0.42) : (wide ? 0.62 : 0.5));
+    // a price block held back by the width is shorter than its share
+    blockH = Math.min(blockH, priceBlockMarkup(cx, 0, s.price, blockH, availW, { pre: "NOW " }).h);
+    const parts = () => (showChip ? [chipSize * 1.52] : []).concat([wasSize * 1.3, blockH, noteSize * 1.5]);
+    // the parts plus their gaps must fit the area — they used to run ~5%
+    // over, pushing "No returns" into the footer's barcode
+    const gapH = Math.max(4, availH * 0.05) * (parts().length - 1);
+    const sum = parts().reduce((a, b) => a + b, 0);
+    if (sum + gapH > availH) {
+      const k = Math.max(0.3, (availH - gapH) / sum);
+      chipSize *= k; wasSize *= k; blockH *= k; noteSize = Math.max(MIN_TEXT, noteSize * k);
+    }
+    const st = stack(top, availH, parts(), 0.05);
     let y = st.start;
     let m = "";
     if (showChip) {
@@ -833,7 +1019,7 @@ AceRenderers.final_sale = (spec, W, H) => {
   const hasPrice = !!String(spec.price || "").trim();
   return productSignTemplate(spec, W, H, hasPrice ? 0.52 : 0.44, (cx, top, availW, availH, s) => {
     const noteText = String(s.note == null ? "*No returns" : s.note).trim();
-    const noteSize = Math.max(8.5, availH * 0.072);
+    const noteSize = Math.max(MIN_TEXT, Math.min(availH * 0.072, fitTextSize(noteText || "x", "RobotoBold", availH * 0.072, availW, 1)));
     const noteH = noteText ? noteSize * 1.5 : 0;
     const blockH = hasPrice ? availH * 0.34 : 0;
     const wordAvail = availH - noteH - blockH;
@@ -854,7 +1040,7 @@ AceRenderers.final_sale = (spec, W, H) => {
     if (noteText) {
       // linked asterisk raised after SALE
       const saleW = fitW("SALE", wordSize);
-      m += svgText(cx + saleW / 2 + wordSize * 0.1, y + wordSize * 0.42, "*", "RobotoBlack", wordSize * 0.42, ACE_RED, { anchor: "start" });
+      m += svgText(cx + saleW / 2 + wordSize * 0.1, y + wordSize * 0.42, "*", "RobotoBlack", Math.max(MIN_TEXT, wordSize * 0.42), ACE_RED, { anchor: "start" });
     }
     y += wordSize * 1.06 + st.gap;
     if (hasPrice) {
@@ -907,7 +1093,7 @@ AceRenderers.your_choice = (spec, W, H) =>
     const r = Math.min(availH / 2, availW / 2) * 0.92;
     const cy = top + availH / 2;
     let m = `<circle cx="${cx}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}" fill="${ACE_RED}"/>`;
-    const ycSize = r * 0.19;
+    const ycSize = Math.max(MIN_TEXT, r * 0.19);
     m += svgText(cx, cy - r * 0.38, "YOUR", "RobotoBlack", ycSize, "#fff", { letterSpacing: "1" });
     m += svgText(cx, cy - r * 0.38 + ycSize * 1.15, "CHOICE", "RobotoBlack", ycSize, "#fff", { letterSpacing: "1" });
     const mp = moneyParts(s.price);
@@ -980,22 +1166,30 @@ AceRenderers.stihl_clearance = async (spec, W_in, H_in) => {
   // --- loud CLEARANCE banner across the top ---
   const bannerH = Math.max(28, contentH * 0.15);
   const bannerText = "STIHL CLEARANCE";
-  const bSize = Math.min(bannerH * 0.6, fitTextSize(bannerText, "RobotoBlack", bannerH * 0.6, maxW - bannerH * 0.4));
+  // the fit counts the 4% letter spacing too, or the tracked banner text
+  // runs past the red bar on a narrow (portrait) size
+  const bW100 = textWidth(bannerText, "RobotoBlack", 100) + 4 * (bannerText.length - 1);
+  const bSize = Math.min(bannerH * 0.6, ((maxW - bannerH) / bW100) * 100);
   markup += roundRect(cx - maxW / 2, contentTop, maxW, bannerH, Math.min(10, bannerH * 0.16), ACE_RED);
   markup += svgText(cx, contentTop + bannerH / 2 + bSize * 0.35, bannerText, "RobotoBlack", bSize, "#fff",
     { letterSpacing: (bSize * 0.04).toFixed(2) });
 
   // --- policy fine print anchored to the bottom ---
-  const polSize = Math.max(7.5, Math.min(contentH * 0.032, maxW / 46));
+  // every policy line prints at 7 pt or more: a line too long for the
+  // width wraps instead of shrinking
+  let polSize = Math.max(MIN_TEXT, Math.min(contentH * 0.032, maxW / 46));
+  const polFits = STIHL_POLICY.map((l) => fitName(l, polSize, maxW, 2, "RobotoMedium"));
+  polSize = Math.min(...polFits.map((f) => f.size));
+  const polLines = [];
+  for (const f of polFits) f.lines.forEach((t, i) => polLines.push({ t, gapBefore: i === 0 && polLines.length > 0 }));
   const polLineH = polSize * 1.4;
-  const policyH = STIHL_POLICY.length * polLineH + polSize;
+  const policyH = polLines.length * polSize * 1.2 + (STIHL_POLICY.length - 1) * polSize * 0.2 + polSize * 1.4;
   const policyTop = contentBottom - policyH;
   markup += `<line x1="${(cx - maxW / 2).toFixed(2)}" y1="${policyTop.toFixed(2)}" x2="${(cx + maxW / 2).toFixed(2)}" y2="${policyTop.toFixed(2)}" stroke="${GRAY5}" stroke-width="1"/>`;
-  let py = policyTop + polSize + polLineH * 0.7;
-  for (const line of STIHL_POLICY) {
-    const ps = Math.min(polSize, fitTextSize(line, "RobotoMedium", polSize, maxW));
-    markup += svgText(cx, py, line, "RobotoMedium", ps, GRAY11);
-    py += polLineH;
+  let py = policyTop + polSize + polLineH * 0.7 - polSize * 1.2;
+  for (const pl of polLines) {
+    py += polSize * 1.2 + (pl.gapBefore ? polSize * 0.2 : 0);
+    markup += svgText(cx, py, pl.t, "RobotoMedium", polSize, GRAY11);
   }
 
   // --- middle: product name, optional photo, price ---
@@ -1005,7 +1199,7 @@ AceRenderers.stihl_clearance = async (spec, W_in, H_in) => {
   const hasPrice = !!String(spec.price || "").trim();
   const wasNow = spec.mode === "wasnow" && !!String(spec.regPrice || "").trim();
 
-  const nameFit = balancedLines(spec.name || "", "RobotoBold", midH * 0.2 * elemScale(spec, "name"), maxW, 2);
+  const nameFit = fitName(spec.name || "", midH * 0.2 * elemScale(spec, "name"), maxW, 2);
   const nameH = spec.name ? nameFit.lines.length * (nameFit.size + nameFit.size * 0.16) : 0;
   const priceH = hasPrice ? midH * (wasNow ? 0.42 : 0.36) : 0;
   const imgH = imgURI ? Math.max(0, midH - nameH - priceH - gap * 2) * 0.96 : 0;
@@ -1119,6 +1313,16 @@ AceRenderers.large_text = async (spec, W_in, H_in) => {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${markup}</svg>`;
 };
 
+/* Big Text message mode's small line: its band height and text size, or
+   null when there is none or it can't print at 7 pt across the sign (then
+   it's left off — see signLeftOff). */
+function textOnlySmallLine(spec, contentH, maxW) {
+  if (!spec.detail) return null;
+  const h = Math.min(contentH * 0.35, contentH * 0.18 * elemScale(spec, "detail"));
+  const size = Math.min(h * 0.55, fitTextSize(spec.detail, "RobotoMedium", h * 0.55, maxW, 1));
+  return size >= MIN_TEXT - 0.01 ? { h, size } : null;
+}
+
 /* Text only — message as large as possible, optional subtext. */
 AceRenderers.text_only = async (spec, W_in, H_in) => {
   const W = W_in * PPI, H = H_in * PPI;
@@ -1134,7 +1338,8 @@ AceRenderers.text_only = async (spec, W_in, H_in) => {
   const contentTop = header.contentTop;
   const contentBottom = H - frame.margin - footer.reserved;
   const contentH = contentBottom - contentTop;
-  const subH = spec.detail ? Math.min(contentH * 0.35, contentH * 0.18 * elemScale(spec, "detail")) : 0;
+  const sub = textOnlySmallLine(spec, contentH, maxW);
+  const subH = sub ? sub.h : 0;
   const fit = balancedLines(spec.name || "", "RobotoBlack", (contentH - subH) * 0.5 * elemScale(spec, "name"), maxW, 2);
   let lineGap = fit.size * 0.14;
   let totalH = fit.lines.length * (fit.size + lineGap);
@@ -1152,8 +1357,8 @@ AceRenderers.text_only = async (spec, W_in, H_in) => {
     y += fit.size + lineGap;
   }
   markup += `</g>`;
-  if (spec.detail) {
-    const sS = Math.min(subH * 0.55, fitTextSize(spec.detail, "RobotoMedium", subH * 0.55, maxW));
+  if (sub) {
+    const sS = sub.size;
     markup += `<g data-elem="detail">` + svgText(cx, contentBottom - subH / 2 + sS * 0.3, spec.detail, "RobotoMedium", sS, GRAY11, { field: "detail" }) + `</g>`;
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${markup}</svg>`;

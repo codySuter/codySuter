@@ -269,3 +269,18 @@ function imageSize(dataURI) {
   while (_imgSizeCache.size > IMG_SIZE_CACHE_MAX) _imgSizeCache.delete(_imgSizeCache.keys().next().value);
   return p;
 }
+
+/* Run fn(item, index) over items with at most `limit` running at once —
+   lookups go out over a few connections, never all at the same moment.
+   Resolves once every item has finished; fn handles its own errors. */
+async function runLimited(items, limit, fn) {
+  const list = Array.from(items);
+  let next = 0;
+  const worker = async () => {
+    while (next < list.length) {
+      const i = next++;
+      await fn(list[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), list.length) }, worker));
+}

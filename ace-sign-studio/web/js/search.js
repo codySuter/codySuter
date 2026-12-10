@@ -32,12 +32,14 @@ function buildHomeSearch(host) {
       <span class="hs-ico" aria-hidden="true">⌕</span>
       <textarea class="hs-input" id="homeSearchInput" rows="1" aria-label="Search for a product" placeholder="${esc(HOME_SEARCH_PLACEHOLDER)}"></textarea>
       <button class="btn btn-primary hs-go" id="homeSearchGo" type="submit">Search</button>
+      <button type="button" class="lh-dot" id="lookupHealthDot" data-state="idle"></button>
     </form>
     <div class="hs-help">Type a SKU, UPC, STIHL part number or model, or describe the item (like “cordless drill”). Paste a list of SKUs to add them all.</div>
     <div class="hs-status" id="homeSearchStatus"></div>
     <div class="hs-results" id="homeSearchResults"></div>`;
   const form = $("#homeSearchForm");
   const inp = $("#homeSearchInput");
+  if (typeof LookupHealth !== "undefined") LookupHealth.mount($("#lookupHealthDot"));
   if (App._homeSearch) {
     inp.value = App._homeSearch.q || "";
     if (App._homeSearch.ans) renderHomeResults(App._homeSearch.ans);
@@ -98,8 +100,23 @@ function renderHomeResults(ans) {
   if (!status || !list) return;
   list.innerHTML = "";
   if (ans.kind !== "results" || !(ans.results || []).length) {
-    status.className = "hs-status err";
-    status.innerHTML = `${esc(ans.error || "Nothing found.")} <button type="button" class="diag-link" onclick="showDiagnostics()">details</button>`;
+    // 5.4: not an error — offer the two ways forward instead
+    const q = String((App._homeSearch && App._homeSearch.q) || ans.query || "").trim();
+    status.className = "hs-status none";
+    status.innerHTML = `<div class="hs-none-msg">Nothing came up for “${esc(q)}”.</div>
+      <div class="hs-none-acts">
+        <button type="button" class="btn btn-primary btn-sm" id="hsMakeWords">Make a sign with these words</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="hsTypeIn">Type it in myself</button>
+      </div>
+      <div class="hs-none-why">${ans.error && !/^nothing found/i.test(ans.error) ? esc(ans.error) + " " : "Try fewer words, or type the SKU. "}<button type="button" class="diag-link" onclick="showDiagnostics()">details</button></div>`;
+    const fresh = (typeId, spec) => {
+      App.editingUid = null;
+      App._multiParked = null;
+      App.spec = Object.assign({ startDate: App.batchStart, endDate: App.batchEnd }, spec);
+      showEditor(typeId);
+    };
+    $("#hsMakeWords").onclick = () => fresh("big_text", { name: q, mode: "message" });
+    $("#hsTypeIn").onclick = () => fresh("regular", {});
     return;
   }
   const n = ans.results.length;

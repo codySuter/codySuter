@@ -11,6 +11,7 @@ let _lookupsBusy = 0;
 function lookupBusy(d) {
   _lookupsBusy = Math.max(0, _lookupsBusy + d);
   document.body.classList.toggle("sku-busy", _lookupsBusy > 0);
+  if (!_lookupsBusy && d < 0 && typeof LookupHealth !== "undefined") LookupHealth.refresh();
 }
 
 async function lookupProductAPI(query, refresh) {

@@ -9,6 +9,31 @@
 
 const CHANGELOG = [
   {
+    version: "5.4.0",
+    date: "December 2026",
+    notes: [
+      "A sign without a price (or Big Text without words) isn't added to the queue. The app shows what's missing right by the Add to Queue button.",
+      "Printing or saving a queue that has unfinished signs lists them first, with a Fix button for each, or you can print anyway.",
+      "Add to Queue stays in view on smaller screens, and the \"Added\" message shows right beside it.",
+      "Settings save as soon as you change them. There's no Save button any more.",
+      "Each sign type remembers the size you last used for it.",
+      "Wide (landscape) signs now put the product photo on the left and make the price much bigger on the right. Want the photo on top? Pick \"Photo on top\" on the Look tab.",
+      "Small print on small signs is now readable (never smaller than 7 pt). If something won't fit on a small size, like the STIHL Bar & Chain table on a 5×3, it's left off that size and the editor tells you.",
+      "STIHL bar and chain prices are filled in as a small table instead of typed lines.",
+      "A STIHL sign moved into a Multi Product sign becomes a Regular Price (or Sale) item, and the app tells you so.",
+      "On smaller screens the print queue opens from the Queue button at the top right.",
+      "Home is simpler: the most-used signs come first, card descriptions are in plain words, and the gear button says Settings.",
+      "An empty sign shows faded sample words so you can see the layout. They never print.",
+      "Searching for something with no results lets you make a Big Text sign from those words, or start a blank sign.",
+      "Recent signs: the last few signs you printed show under the search box. Click one to print it again.",
+      "Signs to take down: Home lists sale signs whose sale has ended, with a button that makes the regular price sign.",
+      "Quick start tips for new computers. Settings → Show tips again brings them back.",
+      "Text size: Settings → Text size makes the words and buttons bigger on this computer. Printed signs don't change.",
+      "A small dot next to the search box shows whether price and photo lookups are working: green is good, yellow means the slower backup method, red means acehardware.com can't be reached, grey means nothing has been looked up yet. Click it to see why.",
+      "Bigger, darker text throughout the app, and a clearer print queue (names on two lines, a Check prices button).",
+    ],
+  },
+  {
     version: "5.1.0",
     date: "December 2026",
     notes: [

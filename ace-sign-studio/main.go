@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,8 +31,22 @@ import (
 //go:embed web
 var webFS embed.FS
 
-// appVersion is overridden at build time via -ldflags "-X main.appVersion=…".
-var appVersion = "5.1.0"
+// appVersion is stamped at build time by build.sh, whose VERSION line is the
+// single source of the release number: -ldflags "-X main.appVersion=$VERSION".
+// Do not bump it here. A plain `go build` (local dev, go test, the e2e suite)
+// keeps this placeholder, which marks the binary as a development build:
+// self-update stays off (see isDevBuild) so it can never replace itself with
+// the published release, and static assets are re-validated per launch.
+var appVersion = devVersion
+
+// devVersion is the placeholder version of an unstamped build.
+const devVersion = "0.0.0-dev"
+
+// isDevBuild reports whether this binary was built without build.sh's
+// version stamp.
+func isDevBuild() bool {
+	return appVersion == "" || strings.HasSuffix(appVersion, "-dev")
+}
 
 var (
 	heartbeatMu   sync.Mutex
@@ -81,6 +96,7 @@ func main() {
 	mux.Handle("/", staticCache(http.FileServer(http.FS(sub))))
 	mux.HandleFunc("/api/health", handleHealth)
 	mux.HandleFunc("/api/lookup", handleLookup)
+	mux.HandleFunc("/api/lookup-health", handleLookupHealth)
 	mux.HandleFunc("/api/search", handleSearch)
 	mux.HandleFunc("/api/img", handleImageProxy)
 	mux.HandleFunc("/api/stihl/status", handleStihlStatus)
@@ -181,6 +197,12 @@ func staticCache(next http.Handler) http.Handler {
 		return false
 	}
 	etag := `"v` + appVersion + `"`
+	if isDevBuild() {
+		// Every dev build shares one version string, so scope the ETag to
+		// this launch: a rebuilt binary must not be paired with the
+		// previous build's cached JS.
+		etag = `"v` + appVersion + "-" + strconv.FormatInt(time.Now().UnixNano(), 36) + `"`
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !cacheable(r.URL.Path) {
 			w.Header().Set("Cache-Control", "no-store")
