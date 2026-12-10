@@ -246,7 +246,9 @@ function stihlBarChainBox(x, y, w, h, title, text, field, measureOnly) {
   }
   const head0 = Math.max(MIN_TEXT, Math.min(h * 0.2, Math.max(8, w * 0.06), 22));
   const cap = head0 * 0.95;
-  const at1 = (t, f) => textWidth(t, f, 1); // width per px of font size
+  // width per px of font size, measured at 100px: Chromium measures 1px text
+  // coarsely, and differently from version to version
+  const at1 = (t, f) => textWidth(t, f, 100) / 100;
   const HDR = 0.62; // column headings, relative to the text size
   const cols = [
     { key: "name", f: B, head: "" },
