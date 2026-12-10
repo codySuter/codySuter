@@ -433,9 +433,6 @@ function sizesForType(t) {
   if (t.sizes) return t.sizes.map(sizeById);
   return SIZES;
 }
-function defaultSizeForType(t) {
-  return sizeById(t.defaultSize || "letter-l");
-}
 
 /* ---------- per-field visibility toggles ----------
    Each sign type lists its hideable elements; hiding one blanks the

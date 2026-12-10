@@ -9,6 +9,13 @@
 
 const CHANGELOG = [
   {
+    version: "5.5.0",
+    date: "December 2026",
+    notes: [
+      "Behind-the-scenes tidy-up. Nothing looks or works differently; the app's code is reorganized so new sign types and promotions are quicker to add.",
+    ],
+  },
+  {
     version: "5.4.0",
     date: "December 2026",
     notes: [

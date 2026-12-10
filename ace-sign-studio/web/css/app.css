@@ -704,7 +704,7 @@ body.nav-compact.nav-open .nav{transform:none;box-shadow:6px 0 24px rgba(0,0,0,.
 .gallery .g-card{animation:rise-in 220ms var(--ease-out) backwards;animation-delay:calc(var(--i,0) * 14ms)}
 .g-card .g-prev svg,.fav-chip{animation:fade-in var(--t-med) var(--ease-out)}
 
-/* preview: a different sign type or size cross-fades (app.js); the same
+/* preview: a different sign type or size cross-fades (preview.js); the same
    sign redrawn: parts glide */
 
 /* messages, hints and field notes appear softly (a field note only when
@@ -736,7 +736,7 @@ body.nav-compact.nav-open .nav{transform:none;box-shadow:6px 0 24px rgba(0,0,0,.
 /* toasts slide away instead of vanishing */
 .toast.leaving{animation:toast-out 160ms var(--ease-out) forwards;pointer-events:none}
 
-/* queue: new signs slide in, the rest glide to their new spots (app.js),
+/* queue: new signs slide in, the rest glide to their new spots (queue-view.js),
    thumbnails fade in as they're drawn, and the count gives a little bump */
 .q-item.q-new{animation:slide-in-row 220ms var(--ease-out)}
 .q-item .q-thumb svg,.sheet-thumb{animation:fade-in var(--t-med) var(--ease-out)}
@@ -767,7 +767,7 @@ body.nav-compact .nav{transition:transform 220ms var(--ease-out),box-shadow 220m
    Every control works the instant it appears — nothing waits on an
    animation, and nothing loops except loading spinners/bars. All of it
    turns off with Windows "Show animations" off (block at the very end;
-   motion started from app.js checks previewMotionOK() first). */
+   motion started from preview.js checks previewMotionOK() first). */
 :root{
   --lift-shadow:0 2px 4px rgba(17,18,20,.05),0 14px 28px -10px rgba(17,18,20,.30);
   --lift-shadow-sm:0 2px 4px rgba(17,18,20,.05),0 10px 20px -10px rgba(17,18,20,.30);
@@ -875,7 +875,7 @@ body.nav-open #navToggleBtn{background:#fff;border-color:#fff;color:var(--ace-re
    switch to a Sale sign) ease in; the rest stay perfectly still */
 .f-field.f-new{animation:rise-in var(--t-med) var(--ease-out)}
 #editorFields.form-in{animation:fade-in 160ms var(--ease-out)}
-/* the old sign fading out over the new one (app.js crossfadePreview) */
+/* the old sign fading out over the new one (preview.js crossfadePreview) */
 .preview-stage{position:relative}
 .preview-ghost{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
 .preview-ghost *{pointer-events:none !important}

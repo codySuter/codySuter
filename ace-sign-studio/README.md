@@ -159,7 +159,11 @@ search.go          home search (acehardware.com + STIHL catalog)
 stihl.go           STIHL catalog lookup;  stihlweb.go  stihlusa.com photos/promos
 update.go          self-update
 web/index.html     shell: nav, home, editor, queue rail, dialogs
-web/js/app.js      app logic;  search.js  home search;  queue.js  queue/batches/state
+web/js/app.js      start-up, nav, update banner;  gallery.js  home sign-type cards
+web/js/editor.js, editor-fields.js, editor-look.js, editor-inputs.js   the sign editor
+web/js/sizepicker.js  size tiles;  multiproduct.js  Multi Product cards;  preview.js  live preview
+web/js/queue-view.js  queue list;  batches.js  saved batches/history;  export.js  PDF export prompts
+web/js/settings.js  settings, bulk add, backup;  search.js  home search;  queue.js  queue/batches/state
 web/js/render-ace.js, render-custom.js, stihl.js   sign renderers
 web/js/signtypes.js  sign types and sizes;  layout.js  sheet packer;  pdf.js  PDF
 web/js/sync.js     multi-PC sync;  changelog.js  version history
