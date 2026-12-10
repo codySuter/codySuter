@@ -271,7 +271,10 @@ function fePlaceBar() {
     if (top + bh > sr.bottom) top = sr.top + 6;
   }
   top = Math.max(8, top);
-  const left = Math.max(8, Math.min(window.innerWidth - bw - 8, r.left + r.width / 2 - bw / 2));
+  // kept over the preview when it fits there, so it never covers the queue
+  const fits = bw + 8 <= sr.width;
+  const lo = fits ? sr.left + 4 : 8, hi = fits ? sr.right - bw - 4 : window.innerWidth - bw - 8;
+  const left = Math.max(lo, Math.min(hi, r.left + r.width / 2 - bw / 2));
   bar.style.left = Math.round(left) + "px";
   bar.style.top = Math.round(top) + "px";
 }
@@ -356,6 +359,8 @@ function feCommitElem(key, v) {
   if (Object.keys(xf).length) App.spec.xf = xf; else delete App.spec.xf;
   schedulePreview();
   feRefreshSection();
+  const rb = $("#scaleResetBtn");
+  if (rb && hasXf(App.spec)) rb.disabled = false;
 }
 function feRoundExtra(x) {
   for (const k of ["x", "y", "w", "h"]) x[k] = Math.round(x[k] * 1000) / 1000;
@@ -728,7 +733,7 @@ document.addEventListener("keydown", (e) => {
   if (typing || $(".modal-back.show") || e.ctrlKey || e.metaKey || e.altKey) return;
   const step = e.shiftKey ? 10 : 1;
   if (e.key === "Escape") { feDeselect(); e.preventDefault(); }
-  else if (e.key === "Delete" || e.key === "Backspace") { feDelete(); e.preventDefault(); }
+  else if (e.key === "Delete") { feDelete(); e.preventDefault(); } // not Backspace: too easy to hit by accident
   else if (e.key === "ArrowLeft") { feNudge(-step, 0); e.preventDefault(); }
   else if (e.key === "ArrowRight") { feNudge(step, 0); e.preventDefault(); }
   else if (e.key === "ArrowUp") { feNudge(0, -step); e.preventDefault(); }

@@ -135,13 +135,20 @@ function datePill(rightX, topY, text, fontSize) {
 /* Header: Ace logo top-left + optional red date pill top-right.
    Returns content-top y. Logo natural aspect ≈ 1.856. The logo can be
    toggled off (spec.showLogo === false); the layout reflows. */
-function signHeader(W, H, frame, logoURI, datesText, small, noLogo, logoScale) {
+function signHeader(W, H, frame, logoURI, datesText, small, noLogo, logoScale, pillInset) {
   const m = frame.margin;
   const pad = Math.max(8, Math.min(W, H) * 0.022);
   // slider-scaled, but never taller than a quarter of the sign nor wider
   // than ~55% of it — the date pill keeps its top-right corner
   let logoH = Math.max(22, Math.min(H * (small ? 0.15 : 0.115), 92)) * (logoScale || 1);
   logoH = Math.max(16, Math.min(logoH, H * 0.25, ((W - 2 * (m + pad)) * 0.55) / 1.856));
+  const pillSize = Math.max(MIN_TEXT, Math.min(16, H * 0.024));
+  if (pillInset && datesText) {
+    // a date tag pushed in from the corner must not land on the logo
+    const pillW = textWidth(datesText, "RobotoBold", pillSize) + pillSize * 1.1;
+    const room = W - 2 * (m + pad) - pillInset - pillW - pad;
+    if (room > 30) logoH = Math.max(16, Math.min(logoH, room / 1.856));
+  }
   const logoW = logoH * 1.856;
   let markup = "";
   if (!noLogo) {
@@ -154,8 +161,9 @@ function signHeader(W, H, frame, logoURI, datesText, small, noLogo, logoScale) {
     }
     markup += `</g>`;
   }
-  const pillSize = Math.max(MIN_TEXT, Math.min(16, H * 0.024));
-  const pill = datePill(W - m - pad, m + pad, datesText, pillSize);
+  // pillInset: an Arrow Up sign's arrow owns the top-right corner, so the
+  // date tag sits just left of it instead of underneath it
+  const pill = datePill(W - m - pad - (pillInset || 0), m + pad, datesText, pillSize);
   if (pill.markup) markup += `<g data-elem="dates">${pill.markup}</g>`;
   const headH = noLogo ? (datesText ? pill.h : 0) : logoH;
   // innerTop / logoRight / pillH let a side-by-side layout run its text
@@ -420,7 +428,7 @@ async function productSignTemplate(spec, Win, Hin, priceAreaFrac, priceArea, opt
   const logoURI = noLogo ? null : await getLogoURI();
   const dates = formatSaleDates(spec.startDate, spec.endDate);
   const small = Math.min(Win, Hin) <= 5.6;
-  const header = signHeader(W, H, frame, logoURI, dates, small, noLogo, elemScale(spec, "logo"));
+  const header = signHeader(W, H, frame, logoURI, dates, small, noLogo, elemScale(spec, "logo"), (opts && opts.pillInset) || 0);
   const footer = skuFooter(W, H, frame, spec.sku, spec.detail, spec.storeLine, spec.barcode, elemScale(spec, "footer"), qrURLFor(spec));
   // arrowCol reserves a column on one side (for a pointer arrow) and shifts
   // the whole content block — image, name AND price together — to the other
@@ -767,7 +775,7 @@ const arrowSign = (dir) => (spec, Win, Hin) => {
   // content shifts left in every case but Left.
   const arrowSide = dir === "left" ? "left" : "right";
   const arrowCol = (horizontal ? aLen : aBreadth) + Wpx * 0.03;
-  const opts = { arrowSide, arrowCol };
+  const opts = { arrowSide, arrowCol, pillInset: dir === "up" ? aBreadth + Wpx * 0.02 : 0 };
   return productSignTemplate(spec, Win, Hin, String(spec.price || "").trim() ? 0.42 : 0.3, (cx, top, availW, availH) => {
     const m = bigPriceMarkup(cx, top, availW, availH, spec);
     if (horizontal) {

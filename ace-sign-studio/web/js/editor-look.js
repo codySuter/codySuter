@@ -26,7 +26,7 @@ function lookChanged(spec) {
   if (!spec) return false;
   const sc = spec.scale || {};
   const hide = spec.hide || {};
-  return !!(spec.arrange || (spec.style && Object.keys(spec.style).length) || hasNudges(spec) ||
+  return !!(spec.arrange || (spec.style && Object.keys(spec.style).length) || hasNudges(spec) || hasXf(spec) ||
     Object.keys(sc).some((k) => sc[k] && sc[k] !== 1) || Object.keys(hide).some((k) => hide[k]) ||
     (Array.isArray(spec.extras) && spec.extras.length) || spec.barcode || spec.qr);
 }
@@ -282,8 +282,8 @@ function renderParts(t) {
   reset.id = "scaleResetBtn";
   reset.title = "Show every part at its automatic size and place";
   const anyHidden = Object.keys(spec.hide).some((k) => spec.hide[k]);
-  reset.disabled = !(anyHidden || hasNudges(spec) || Object.keys(sc).some((k) => sc[k] && sc[k] !== 1));
-  reset.onclick = () => { spec.scale = {}; spec.hide = {}; delete spec.nudge; _partMoveOpen.clear(); renderParts(t); changed(); };
+  reset.disabled = !(anyHidden || hasNudges(spec) || hasXf(spec) || Object.keys(sc).some((k) => sc[k] && sc[k] !== 1));
+  reset.onclick = () => { spec.scale = {}; spec.hide = {}; delete spec.nudge; delete spec.xf; _partMoveOpen.clear(); renderParts(t); changed(); feRefreshSection(); };
   foot.appendChild(reset);
   wrap.appendChild(foot);
   if (!t.fields.some((f) => f.kind === "sku") || !scalablesForType(t).length) return;
@@ -347,7 +347,7 @@ function paintPartSizes() {
   if (reset) {
     const spec = App.spec;
     const anyHidden = Object.keys(spec.hide || {}).some((k) => spec.hide[k]);
-    reset.disabled = !(anyHidden || hasNudges(spec) || Object.keys(sc).some((k) => sc[k] && sc[k] !== 1));
+    reset.disabled = !(anyHidden || hasNudges(spec) || hasXf(spec) || Object.keys(sc).some((k) => sc[k] && sc[k] !== 1));
   }
 }
 

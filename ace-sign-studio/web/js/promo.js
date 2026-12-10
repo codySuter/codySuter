@@ -230,7 +230,9 @@ async function promoItemTile(item, x, y, w, h, o) {
   const name = String(item.name || "").trim();
   let nameFit = null;
   if (name) {
-    nameFit = fitName(name, Math.max(MIN_TEXT, Math.min(h * 0.14, w * 0.13)), w, 2);
+    // with no photo the name is all there is to see: let it be bigger
+    const big = !item.image;
+    nameFit = fitName(name, Math.max(MIN_TEXT, Math.min(h * (big ? 0.24 : 0.14), w * (big ? 0.2 : 0.13))), w, big ? 3 : 2);
     if (nameFit.lines.length > 3) nameFit.lines = nameFit.lines.slice(0, 3);
   }
   const nameH = nameFit ? nameFit.lines.length * nameFit.size * 1.16 : 0;

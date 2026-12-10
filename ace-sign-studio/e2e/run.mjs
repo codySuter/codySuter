@@ -1247,8 +1247,9 @@ async function run() {
     await page.fill('#editorFields [data-items="getItems"] .deal-item[data-item="0"] [data-item-field="name"]', "Grill Brush");
     await waitPreviewIdle();
     ok("6.0: the bundle sign names every item", await page.evaluate(() => {
-      const t = document.querySelector("#signHolder svg").textContent;
-      return /Propane Tank/.test(t) && /Grill Brush/.test(t);
+      // a long name wraps onto two lines, so compare without spaces
+      const t = [...document.querySelectorAll("#signHolder svg text")].map((x) => x.textContent).join("").replace(/\s+/g, "");
+      return /PropaneTank/.test(t) && /GrillBrush/.test(t);
     }));
     await shot("32-deal-bundle");
     await page.click('#editorFields [data-key="mode"] .seg-btn[data-value="spend"]');

@@ -309,7 +309,7 @@ function editorUndo(delta) {
 function flashUndone(prev) {
   const host = $("#editorFields");
   if (!host || !previewMotionOK() || App.typeId === "multi") return;
-  const SECTION = { scale: "#secParts", hide: "#secParts", nudge: "#secParts", arrange: "#secLayout", style: "#secLayout", extras: "#secExtras", barcode: "#secCodes", qr: "#secCodes", image: ".img-drop" };
+  const SECTION = { scale: "#secParts", hide: "#secParts", nudge: "#secParts", xf: "#secFree", arrange: "#secLayout", style: "#secLayout", extras: "#secExtras", barcode: "#secCodes", qr: "#secCodes", image: ".img-drop" };
   const hits = [];
   for (const k of new Set([...Object.keys(prev), ...Object.keys(App.spec)])) {
     if (k.startsWith("_") || JSON.stringify(prev[k]) === JSON.stringify(App.spec[k])) continue;
@@ -380,6 +380,9 @@ function previewGhostSpec(t, spec, hide) {
   const off = { spec, on: false };
   if (!t || t.id === "multi" || t.id.startsWith("stihl")) return off;
   if (GHOST_KEYS.some((k) => String(App.spec[k] == null ? "" : App.spec[k]).trim())) return off;
+  // 6.0: a deal on several items or on a dollar amount has no single
+  // product to stand in for; it draws exactly what has been filled in
+  if (t.id === "promo" && App.spec.mode !== "item") return off;
   const has = (k) => t.fields.some((f) => f.key === k) && !(hide && hide[k]);
   const g = Object.assign({}, spec);
   if (has("name")) g.name = t.id === "big_text" ? "Your message here" : "Product name";

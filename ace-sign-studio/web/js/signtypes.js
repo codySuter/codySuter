@@ -156,9 +156,9 @@ const SIGN_TYPES = [
     fields: [
       { key: "summary", kind: "dealSummary" },
       { key: "mode", kind: "seg", label: "1 · The customer buys", def: "item", options: [
-        { value: "item", label: "One kind of item" },
-        { value: "items", label: "Different items together" },
-        { value: "spend", label: "A dollar amount" },
+        { value: "item", label: "One item" },
+        { value: "items", label: "Items together" },
+        { value: "spend", label: "Spend an amount" },
       ] },
       Object.assign({}, F.sku, { when: (s) => s.mode === "item" }),
       Object.assign({}, F.name, { when: (s) => s.mode === "item" }),
@@ -167,10 +167,10 @@ const SIGN_TYPES = [
       { key: "spend", kind: "money", label: "They spend at least", when: (s) => s.mode === "spend" },
       Object.assign({}, F.name, { label: "On what? (optional, like All Weber grills)", multiline: false, optional: true, when: (s) => s.mode === "spend" }),
       { key: "getKind", kind: "seg", label: "2 · They get", def: "free", options: (s) => [
-        { value: "free", label: "Something free" },
-        { value: "pct", label: "A percent off" },
+        { value: "free", label: "Free" },
+        { value: "pct", label: "Percent off" },
         { value: "off", label: "Dollars off" },
-      ].concat(s.mode === "spend" ? [] : [{ value: "price", label: "A special price" }]) },
+      ].concat(s.mode === "spend" ? [] : [{ value: "price", label: "Special price" }]) },
       { key: "getWhat", kind: "seg", label: "On what?", when: (s) => promoWhatChoices(s.mode, s.getKind).length > 1, options: (s) => promoWhatChoices(s.mode, s.getKind).map((v) => ({
         value: v,
         label: v === "deal" ? (s.mode === "items" ? "These items" : s.buyQty > 1 ? "Those items" : "This item") : v === "same" ? "Another one of it" : "A different item",
