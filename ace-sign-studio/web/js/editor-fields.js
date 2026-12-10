@@ -55,6 +55,12 @@ function buildEditorFields(t) {
   const root = $("#editorFields");
   if (t.id === "promo") promoNormalize(App.spec);
   const baseline = App._fieldBaseline;
+  // 6.0 motion: remember what was showing, so a rebuild (a deal choice
+  // changed) can ease in only the boxes that are new
+  const sameForm = root._formType === t.id && root.childElementCount > 0;
+  const prevKeys = sameForm ? new Set($$("#paneDetails [data-key]").map((b) => b.dataset.key)) : null;
+  const prevSeg = sameForm ? root._segVals || {} : null;
+  root._formType = t.id;
   root.innerHTML = "";
   // Two tabs. Details holds only what goes ON the sign (SKU, name, prices,
   // photo, dates) — the daily flow is SKU → price fills in → Add to Queue.
@@ -352,4 +358,20 @@ function buildEditorFields(t) {
   markNewFields(root, baseline);
   updateLookDot();
   paintAllFieldMessages();
+  const segVals = {};
+  for (const f of t.fields) if (f.kind === "seg") segVals[f.key] = App.spec[f.key];
+  root._segVals = segVals;
+  if (prevKeys && previewMotionOK()) {
+    let n = 0;
+    for (const b of $$("#paneDetails [data-key]")) {
+      if (prevKeys.has(b.dataset.key)) continue;
+      b.classList.add("field-in");
+      b.style.setProperty("--i", String(Math.min(n++, 6)));
+    }
+    for (const k of Object.keys(segVals)) {
+      if (prevSeg[k] === segVals[k]) continue;
+      const on = $(`#paneDetails [data-key="${k}"] .seg-btn.active`);
+      if (on) on.classList.add("seg-just");
+    }
+  }
 }

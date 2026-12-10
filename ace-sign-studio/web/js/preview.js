@@ -29,6 +29,37 @@ function pulseDone(btn, cls) {
   setTimeout(() => btn.classList.remove(c), 320);
 }
 
+/* 6.0: a little celebration. A handful of Ace-red, black and white
+   specks burst out of a button when something lands (a sign queued, a
+   sign made). Decoration only: never takes clicks, gone in half a second,
+   and skipped entirely when motion is turned off. */
+function burstSparks(from, n) {
+  if (!from || !previewMotionOK()) return;
+  const r = from.getBoundingClientRect();
+  if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
+  const layer = el("div", "spark-layer");
+  layer.setAttribute("aria-hidden", "true");
+  document.body.appendChild(layer);
+  const colors = ["#D40029", "#D40029", "#111214", "#FFFFFF", "#F4A6B4"];
+  const count = n || 14;
+  for (let i = 0; i < count; i++) {
+    const sp = el("i", "spark" + (i % 3 === 0 ? " round" : ""));
+    const x = r.left + r.width * (0.15 + 0.7 * Math.random()), y = r.top + r.height * 0.4;
+    const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, dist = 46 + Math.random() * 70;
+    const dx = Math.cos(ang) * dist, dy = Math.sin(ang) * dist;
+    sp.style.left = x + "px";
+    sp.style.top = y + "px";
+    sp.style.background = colors[i % colors.length];
+    layer.appendChild(sp);
+    sp.animate([
+      { transform: "translate(-50%,-50%) scale(.4) rotate(0deg)", opacity: 1 },
+      { transform: `translate(calc(-50% + ${dx * 0.8}px), calc(-50% + ${dy}px)) scale(1) rotate(${(Math.random() - 0.5) * 360}deg)`, opacity: 1, offset: 0.55 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy + 46}px)) scale(.6) rotate(${(Math.random() - 0.5) * 720}deg)`, opacity: 0 },
+    ], { duration: 520 + Math.random() * 180, easing: "cubic-bezier(.2,.7,.3,1)", fill: "forwards" });
+  }
+  setTimeout(() => layer.remove(), 800);
+}
+
 /* Add to Queue: a small copy of the sign glides into the queue count,
    which bumps as it lands. Decoration only — the sign is already queued,
    and the copy never takes clicks. */

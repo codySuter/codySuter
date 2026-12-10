@@ -416,10 +416,16 @@ function buildDealSummary(host) {
   host.appendChild(box);
   paintDealSummary();
 }
+let _dealSaid = null; // the last sentence shown, across form rebuilds
 function paintDealSummary() {
   const box = $("#dealSummary");
   if (!box) return;
-  box.innerHTML = `<span class="deal-summary-k">This sign says</span><span class="deal-summary-v">${esc(promoText(App.spec).summary)}</span>`;
+  const say = promoText(App.spec).summary;
+  const changed = _dealSaid != null && _dealSaid !== say;
+  _dealSaid = say;
+  box.innerHTML = `<span class="deal-summary-k">This sign says</span><span class="deal-summary-v">${esc(say)}</span>`;
+  // the sentence rolls over when the deal changes, so the eye catches it
+  if (changed && previewMotionOK()) { box.classList.remove("said"); void box.offsetWidth; box.classList.add("said"); }
 }
 
 /* A list of items, each with its own SKU lookup, name and photo. */
@@ -500,7 +506,7 @@ function buildDealItems(f, box, t) {
       list.push({ sku: "", name: "", image: null });
       buildEditorFields(t);
       const inp = $(`.deal-items[data-items="${f.key}"] .deal-item:last-child input`);
-      if (inp) inp.focus();
+      if (inp) { inp.focus(); inp.closest(".deal-item").classList.add("field-in"); }
       schedulePreview();
     };
     box.appendChild(add);

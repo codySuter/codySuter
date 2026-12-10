@@ -149,6 +149,7 @@ function showEditor(typeId, opts) {
     flyToQueue(); // decoration only: the sign is queued right here, at once
     Queue.add(t.id, App.sizeId, App.spec);
     pulseDone($("#addQueueBtn"));
+    burstSparks($("#addQueueBtn"));
     const n = Queue.totalSigns();
     showMsg("editorMsg", note ? "warn" : "ok", `Added to queue — ${n} sign${n === 1 ? "" : "s"} queued.` + note);
   };

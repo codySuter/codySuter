@@ -194,6 +194,7 @@ function renderWizard(o) {
   const all = steps.concat([5]);
   all.forEach((n, i) => {
     const li = el("li", "wiz-step" + (n === Wizard.step ? " current" : "") + (steps.indexOf(n) >= 0 && steps.indexOf(n) < steps.indexOf(Wizard.step) ? " done" : ""));
+    if (n === Wizard.step && !opts.first && !opts.keep) li.classList.add(Wizard.dir < 0 ? "arrive-back" : "arrive");
     const label = n === 5 ? "Finish" : names[n];
     const picked = n === 1 && p && Wizard.step > 1 ? p.label : n === 2 && c && Wizard.step > 2 ? c.label : "";
     const inner = `<span class="wiz-num" aria-hidden="true">${i + 1}</span><span class="wiz-step-name">${esc(picked || label)}</span>`;
@@ -232,7 +233,15 @@ function renderWizard(o) {
       b.dataset.choice = x.id;
       b.style.setProperty("--i", String(Math.min(i, 12)));
       b.innerHTML = `<span class="wiz-prev"></span><span class="wiz-text"><span class="wiz-label">${esc(x.label)}</span><span class="wiz-note">${esc(x.note || "")}</span></span>`;
-      b.onclick = () => onPick(x);
+      b.onclick = () => {
+        // the picked tile pops and the others step back, then the next
+        // question slides in (straight away when motion is turned off)
+        if (grid.classList.contains("picking")) return;
+        if (!previewMotionOK()) { onPick(x); return; }
+        grid.classList.add("picking");
+        b.classList.add("picked");
+        setTimeout(() => onPick(x), 170);
+      };
       grid.appendChild(b);
       const th = thumbOf(x);
       wizThumb(th.key, th.type, th.spec).then((svg) => { if (b.isConnected && svg) b.querySelector(".wiz-prev").innerHTML = svg; });
@@ -289,16 +298,22 @@ function renderWizard(o) {
     const go = el("button", "btn btn-primary wiz-go", "Make the sign →");
     go.type = "button";
     go.id = "wizMake";
-    go.onclick = wizFinish;
+    go.onclick = () => { burstSparks(go, 10); wizFinish(); };
     wrap.appendChild(go);
     wrap.appendChild(el("div", "f-help", "You can change the size later, right above the preview."));
     body.appendChild(wrap);
   }
 
   const hadFocus = root.contains(document.activeElement);
+  const h0 = root.offsetHeight;
   root.innerHTML = "";
   root.appendChild(bar);
   root.appendChild(body);
+  // the card grows or shrinks to the new step instead of jumping
+  if (!opts.first && !opts.keep && h0 && previewMotionOK()) {
+    const h1 = root.offsetHeight;
+    if (Math.abs(h1 - h0) > 4) root.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 280, easing: "cubic-bezier(.22,.8,.24,1)" });
+  }
   // keyboard users stay inside the steps as they move through them
   if (hadFocus && !opts.keep && Wizard.step !== 3) {
     const f = body.querySelector(".wiz-card, #wizMake");

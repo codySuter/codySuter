@@ -1387,6 +1387,31 @@ async function run() {
     }
     await page.click("#homeBtn");
 
+    console.log("→ 6.0: motion respects the reduce-motion setting");
+    await page.waitForSelector('#wizardHost .wiz-card[data-choice="deal"]');
+    ok("6.0: a picked tile pops before the next question slides in", await page.evaluate(() => {
+      document.querySelector('#wizardHost .wiz-card[data-choice="deal"]').click();
+      return Wizard.step === 1 && !!document.querySelector("#wizardHost .wiz-card.picked");
+    }));
+    await page.waitForSelector('#wizardHost .wiz-card[data-choice="bogo"]');
+    ok("6.0: Add to Queue's burst of specks cleans up after itself", await page.evaluate(async () => {
+      burstSparks(document.querySelector("#homeSearchGo"));
+      const made = document.querySelectorAll(".spark").length;
+      await new Promise((r) => setTimeout(r, 950));
+      return made > 5 && !document.querySelector(".spark-layer");
+    }));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.click("#wizBack");
+    await page.waitForSelector('#wizardHost .wiz-card[data-choice="deal"]');
+    ok("6.0: with animations turned off, a pick moves on at once and nothing bursts", await page.evaluate(() => {
+      document.querySelector('#wizardHost .wiz-card[data-choice="deal"]').click();
+      burstSparks(document.querySelector("#homeSearchGo"));
+      return Wizard.step === 2 && !document.querySelector(".spark") &&
+        getComputedStyle(document.querySelector("#wizardHost .wiz-card")).animationName === "none";
+    }));
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.click("#wizBack");
+
     await shot("07-final");
     ok("no page errors during the run", pageErrors.length === 0, pageErrors.join(" | "));
   } finally {

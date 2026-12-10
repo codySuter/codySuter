@@ -180,7 +180,14 @@ function feDrawUI(live) {
     const ui = feBoxUI(svg, r, g.k, { below });
     if (x.r) ui.setAttribute("transform", `rotate(${x.r} ${r.x + r.width / 2} ${r.y + r.height / 2})`);
   }
+  if (FE._fresh) {
+    FE._fresh = false;
+    if (previewMotionOK()) for (const u of svg.querySelectorAll(".fe-ui")) u.classList.add("fe-new");
+  }
   if (FE.drag) FE.svg.classList.add("fe-dragging"); else FE.svg.classList.remove("fe-dragging");
+  // a part being moved lifts off the sheet a little
+  for (const w of svg.querySelectorAll("g[data-xf].fe-lift")) w.classList.remove("fe-lift");
+  if (FE.drag && FE.drag.mode === "move" && FE.sel.kind === "elem") { const w = node.closest("g[data-xf]"); if (w) w.classList.add("fe-lift"); }
 }
 
 /* ---------- toolbar ---------- */
@@ -210,6 +217,7 @@ function feBarBtn(icon, title, fn, cls) {
   return b;
 }
 function feBuildBar() {
+  const was = FE.bar ? FE.bar.getBoundingClientRect() : null;
   feRemoveBar();
   const sel = FE.sel;
   if (!sel) return;
@@ -241,6 +249,13 @@ function feBuildBar() {
   bar.appendChild(feBarBtn("trash", "Remove it from the sign (Delete key)", feDelete, "fe-danger"));
   document.body.appendChild(bar);
   FE.bar = bar;
+  if (was && previewMotionOK()) {
+    // picking another part: the toolbar glides over instead of blinking
+    bar.classList.add("fe-bar-move");
+    bar.style.left = Math.round(was.left) + "px";
+    bar.style.top = Math.round(was.top) + "px";
+    void bar.offsetWidth;
+  }
   fePlaceBar();
 }
 function feRemoveBar() {
@@ -283,6 +298,7 @@ function fePlaceBar() {
 function feSelect(sel) {
   if (feSame(FE.sel, sel)) return;
   FE.sel = sel;
+  FE._fresh = true; // the box and its handles pop in once, not on every redraw
   feDrawUI();
   feBuildBar();
 }
@@ -323,6 +339,15 @@ function feAttach(svg) {
     if (h) feHandleDown(e, h.dataset.h);
   });
   if (FE.sel && !feNode(svg, FE.sel)) { FE.sel = null; feRemoveBar(); }
+  if (FE._settle && !FE.drag) {
+    FE._settle = false;
+    const n = FE.sel && feNode(svg, FE.sel);
+    if (n && previewMotionOK()) {
+      n.style.transformBox = "fill-box";
+      n.style.transformOrigin = "50% 50%";
+      n.animate([{ transform: "scale(1.045)" }, { transform: "scale(.99)", offset: 0.6 }, { transform: "scale(1)" }], { duration: 260, easing: "cubic-bezier(.22,.8,.24,1)" });
+    }
+  }
   if (FE.sel) { feDrawUI(); if (!FE.bar) feBuildBar(); else fePlaceBar(); }
 }
 
@@ -426,6 +451,7 @@ function feDown(e, g, sel) {
     feGuides(false, false, geo);
     _swallowClick = true;
     setTimeout(() => { _swallowClick = false; }, 0);
+    FE._settle = true; // the dropped part lands with a tiny bounce
     if (sel.kind === "elem" && last) feCommitElem(sel.key, last);
     else { schedulePreview(); feDrawUI(); }
     fePlaceBar();
@@ -438,6 +464,9 @@ function feDown(e, g, sel) {
 function feGuides(gx, gy, geo) {
   const svg = FE.svg;
   if (!svg) return;
+  const key = (gx ? "x" : "") + (gy ? "y" : "");
+  if (svg._feGuides === key && (!key || svg.querySelector(".fe-guide"))) return;
+  svg._feGuides = key;
   svg.querySelectorAll(".fe-guide").forEach((n) => n.remove());
   const mk = (x1, y1, x2, y2) => svg.appendChild(feMk("line", { x1, y1, x2, y2, "stroke-width": 1.2 * geo.k, "pointer-events": "none" }, "fe-guide"));
   if (gx) mk(geo.cut + geo.W / 2, geo.cut, geo.cut + geo.W / 2, geo.cut + geo.H);
@@ -543,10 +572,11 @@ function feTween(from, to, apply, done) {
   // turn the short way round
   const f = Object.assign({}, from);
   if (f.r != null && to.r != null) { if (to.r - f.r > 180) f.r += 360; else if (f.r - to.r > 180) f.r -= 360; }
-  const t0 = performance.now(), D = 180;
+  const t0 = performance.now(), D = 300;
   FE._tweenEnd = finish;
   const step = (ts) => {
-    const p = Math.min(1, (ts - t0) / D), e = 1 - Math.pow(1 - p, 3);
+    // eases out with a small overshoot, so the part settles into place
+    const p = Math.min(1, (ts - t0) / D), q = p - 1, e = 1 + 2.3 * q * q * q + 1.3 * q * q;
     if (p >= 1) { finish(); return; }
     const v = {};
     for (const k of Object.keys(to)) v[k] = typeof to[k] === "number" && typeof f[k] === "number" ? f[k] + (to[k] - f[k]) * e : to[k];
@@ -661,7 +691,7 @@ function feDelete() {
     feRemoveBar();
     node.style.transformBox = "fill-box";
     node.style.transformOrigin = "50% 50%";
-    const a = node.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.9)" }], { duration: 140, easing: "ease-in", fill: "forwards" });
+    const a = node.animate([{ opacity: 1, transform: "scale(1) rotate(0deg)" }, { opacity: 1, transform: "scale(1.06) rotate(-2deg)", offset: 0.3 }, { opacity: 0, transform: "scale(.55) rotate(9deg)" }], { duration: 240, easing: "cubic-bezier(.4,0,.8,.4)", fill: "forwards" });
     a.onfinish = a.oncancel = go;
   } else go();
 }

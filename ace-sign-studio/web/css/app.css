@@ -1718,7 +1718,7 @@ button.wiz-step-btn:focus-visible{outline:2px solid var(--ace-red);outline-offse
 .wiz-grid.few .wiz-card{max-width:300px}
 .wiz-card{position:relative;display:flex;flex-direction:column;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1.5px solid var(--border);border-radius:10px;padding:0;cursor:pointer;overflow:hidden;
   transition:transform var(--t-fast) var(--ease-out),box-shadow var(--t-fast) var(--ease-out),border-color var(--t-fast) var(--ease-out);
-  animation:rise-in 220ms var(--ease-out) backwards;animation-delay:calc(var(--i,0) * 16ms)}
+  animation:wiz-card-in 380ms var(--ease-pop) backwards;animation-delay:calc(var(--i,0) * 30ms)}
 .wiz-card:is(:hover,:focus-visible){border-color:var(--ace-red);box-shadow:0 6px 18px -6px rgba(17,18,20,.28);transform:translateY(-2px)}
 .wiz-card:focus-visible{outline:2px solid var(--ace-red);outline-offset:3px}
 .wiz-card:active{transform:translateY(0) scale(.985);transition-duration:90ms}
@@ -1745,7 +1745,31 @@ button.wiz-step-btn:focus-visible{outline:2px solid var(--ace-red);outline-offse
 .all-types-note{font-size:13px;color:var(--text-3)}
 .gallery[hidden]{display:none}
 @media (max-width:700px){.wiz{padding:12px}.wiz-title{font-size:18px}.wiz-step-name{display:none}.wiz-step.current .wiz-step-name{display:inline}.wiz-product-row{flex-direction:column}}
-@media (prefers-reduced-motion:reduce){.wiz-body,.wiz-card,.wiz-thumb{animation:none!important}.wiz-card{transition:none}}
+/* 6.0 motion: tiles deal in like cards, the picked one pops, the stepper fills */
+@keyframes wiz-card-in{from{opacity:0;transform:translateY(16px) scale(.94) rotate(-1.2deg)}60%{opacity:1}to{opacity:1;transform:none}}
+@keyframes wiz-picked{0%{transform:scale(1)}45%{transform:scale(1.06)}100%{transform:scale(1.03)}}
+.wiz-grid.picking .wiz-card{pointer-events:none;transition:opacity 160ms var(--ease-out),transform 160ms var(--ease-out),filter 160ms var(--ease-out)}
+.wiz-grid.picking .wiz-card:not(.picked){opacity:.35;transform:scale(.97);filter:saturate(.4)}
+.wiz-card.picked{border-color:var(--ace-red);box-shadow:0 0 0 3px rgba(212,0,41,.22),0 10px 24px -8px rgba(212,0,41,.45);animation:wiz-picked 170ms var(--ease-out) forwards;z-index:1}
+.wiz-thumb{transition:transform 220ms var(--ease-pop),box-shadow 220ms var(--ease-out)}
+.wiz-card:is(:hover,:focus-visible) .wiz-thumb{transform:translateY(-3px) rotate(-2deg) scale(1.06);box-shadow:0 8px 16px -6px rgba(17,18,20,.4)}
+.wiz-card:nth-child(even):is(:hover,:focus-visible) .wiz-thumb{transform:translateY(-3px) rotate(2deg) scale(1.06)}
+@keyframes wiz-num-pop{0%{transform:scale(.4)}60%{transform:scale(1.22)}100%{transform:none}}
+@keyframes wiz-line-fill{from{transform:scaleX(0)}to{transform:none}}
+@keyframes wiz-name-in{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+.wiz-step:is(.arrive,.arrive-back) .wiz-num{animation:wiz-num-pop 360ms var(--ease-pop)}
+.wiz-step.arrive::before{transform-origin:left center;animation:wiz-line-fill 300ms var(--ease-out)}
+.wiz-step.arrive .wiz-step-name{animation:wiz-name-in 260ms var(--ease-out)}
+.wiz-step.current .wiz-num{box-shadow:0 0 0 4px rgba(212,0,41,.14)}
+@keyframes wiz-title-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.wiz-body:is(.from-right,.from-left) .wiz-title{animation:wiz-title-in 300ms var(--ease-out) backwards}
+.wiz-body:is(.from-right,.from-left) :is(.wiz-product,.wiz-size)>*{animation:rise-in 300ms var(--ease-out) backwards}
+.wiz-body:is(.from-right,.from-left) :is(.wiz-product,.wiz-size)>*:nth-child(2){animation-delay:50ms}
+.wiz-body:is(.from-right,.from-left) :is(.wiz-product,.wiz-size)>*:nth-child(3){animation-delay:100ms}
+.wiz-body:is(.from-right,.from-left) :is(.wiz-product,.wiz-size)>*:nth-child(4){animation-delay:150ms}
+.wiz-go,.wiz-product-row .btn{transition:transform var(--t-fast) var(--ease-pop),box-shadow var(--t-fast) var(--ease-out),background-color var(--t-fast)}
+.wiz-go:hover,.wiz-product-row .btn:hover{transform:translateY(-1px);box-shadow:0 8px 18px -8px rgba(212,0,41,.6)}
+@media (prefers-reduced-motion:reduce){.wiz-body,.wiz-body *,.wiz-card,.wiz-thumb,.wiz-step *,.wiz-step::before{animation:none!important}.wiz-card,.wiz-thumb,.wiz-go{transition:none}.wiz-card:is(:hover,:focus-visible) .wiz-thumb{transform:none}}
 
 /* ---- 6.0 free editing on the preview (never printed) ----
    The selection is blue so it shows on red, white, black and orange signs. */
@@ -1779,3 +1803,100 @@ body.fe-turning,body.fe-turning *{cursor:grabbing !important;user-select:none}
 .fe-row-what{flex:1;font-size:13px;color:var(--text-2,var(--text-3))}
 .fe-all{margin-top:8px}
 @media (prefers-reduced-motion:reduce){.fe-bar,.sign-holder .fe-ui,.sign-holder .fe-hover{animation:none}.sign-holder .fe-handle{transition:none}}
+
+/* ============================================================
+   6.0 motion layer. Fun, but in the Ace look: Ace red, quick, springy,
+   never in the way. Everything sits inside no-preference, so Windows'
+   "Show animations" off (reduced motion) turns all of it off.
+   ============================================================ */
+.spark-layer{position:fixed;inset:0;pointer-events:none;z-index:200;overflow:hidden}
+.spark{position:fixed;width:9px;height:5px;border-radius:1.5px;box-shadow:0 0 0 .5px rgba(17,18,20,.12)}
+.spark.round{width:7px;height:7px;border-radius:50%}
+@media (prefers-reduced-motion:no-preference){
+  /* pages settle in with a little more travel */
+  @keyframes page-in{from{opacity:.2;transform:translateY(12px) scale(.992)}to{opacity:1;transform:none}}
+  .work-inner{animation:page-in 280ms var(--ease-out)}
+
+  /* top bar: the logo gives a friendly wiggle, buttons lift */
+  @keyframes logo-wiggle{0%,100%{transform:none}25%{transform:rotate(-4deg) scale(1.05)}60%{transform:rotate(3deg) scale(1.05)}}
+  .topbar .logo-chip:hover img{animation:logo-wiggle 480ms var(--ease-out)}
+  .topbar .icon-btn{transition:transform 160ms var(--ease-pop),background-color var(--t-fast) var(--ease-out),box-shadow var(--t-fast) var(--ease-out)}
+  .topbar .icon-btn:hover:not(:active){transform:translateY(-2px);box-shadow:0 6px 14px -6px rgba(0,0,0,.45)}
+
+  /* main buttons: lift on hover, a light sweeps across the big red ones */
+  .btn{transition:transform 150ms var(--ease-pop),box-shadow var(--t-fast) var(--ease-out),background-color var(--t-fast) var(--ease-out),border-color var(--t-fast) var(--ease-out),color var(--t-fast) var(--ease-out)}
+  .btn-primary:hover:not([disabled]):not(:active){transform:translateY(-1px);box-shadow:0 8px 18px -8px rgba(212,0,41,.65)}
+  #addQueueBtn,#printAllBtn,.wiz-go,.hs-go{position:relative;overflow:hidden}
+  :is(#addQueueBtn,#printAllBtn,.wiz-go,.hs-go)::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:45%;pointer-events:none;
+    background:linear-gradient(100deg,transparent,rgba(255,255,255,.32),transparent);transform:skewX(-18deg);opacity:0}
+  @keyframes btn-shine{from{left:-60%;opacity:1}to{left:130%;opacity:1}}
+  :is(#addQueueBtn,#printAllBtn,.wiz-go,.hs-go):hover:not([disabled])::after{animation:btn-shine 620ms var(--ease-out)}
+
+  /* pop-ups spring open; menus and the click-to-type box too */
+  .modal-back .modal{transform:translateY(18px) scale(.94);transition:transform 300ms var(--ease-pop)}
+  @keyframes pop-in{from{opacity:0;transform:translateY(-6px) scale(.92)}to{opacity:1;transform:none}}
+  .pick-menu,.inline-edit{animation:pop-in 220ms var(--ease-pop)}
+  @keyframes toast-in{from{opacity:0;transform:translateY(16px) scale(.92)}to{opacity:1;transform:none}}
+  .toast{animation:toast-in 280ms var(--ease-pop)}
+
+  /* editor: tabs slide in from their side, new boxes rise in one by one */
+  @keyframes pane-from-left{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+  @keyframes pane-from-right{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+  #paneDetails.pane-in{animation:pane-from-left 240ms var(--ease-out)}
+  #paneLook.pane-in{animation:pane-from-right 240ms var(--ease-out)}
+  .ed-tab{transition:background-color var(--t-med) var(--ease-out),box-shadow var(--t-med) var(--ease-out),transform 160ms var(--ease-pop)}
+  .ed-tab:active{transform:scale(.97)}
+  @keyframes field-in{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
+  .field-in{animation:field-in 300ms var(--ease-out) backwards;animation-delay:calc(var(--i,0) * 45ms)}
+  @keyframes seg-just{0%{transform:scale(.9)}55%{transform:scale(1.05)}100%{transform:none}}
+  .seg-btn{transition:background-color var(--t-med) var(--ease-out),color var(--t-med) var(--ease-out),transform 140ms var(--ease-pop)}
+  .seg-btn.seg-just{animation:seg-just 300ms var(--ease-out)}
+  @keyframes deal-said{0%{opacity:0;transform:translateY(9px)}100%{opacity:1;transform:none}}
+  @keyframes deal-said-box{0%,35%{background:#FFE3E8;box-shadow:0 0 0 3px rgba(212,0,41,.14)}}
+  .deal-summary.said{animation:deal-said-box 700ms var(--ease-out)}
+  .deal-summary.said .deal-summary-v{animation:deal-said 320ms var(--ease-pop)}
+  .deal-item{transition:border-color var(--t-fast) var(--ease-out),box-shadow var(--t-fast) var(--ease-out),transform 160ms var(--ease-pop)}
+  .deal-item:focus-within{border-color:var(--gray-11);box-shadow:0 4px 12px -6px rgba(17,18,20,.3)}
+  .deal-item-thumb{transition:transform 180ms var(--ease-pop),border-color var(--t-fast) var(--ease-out)}
+  .deal-item-thumb:hover{transform:scale(1.06) rotate(-2deg)}
+  .size-chip{transition:transform 160ms var(--ease-pop),box-shadow var(--t-fast) var(--ease-out),border-color var(--t-fast) var(--ease-out),background-color var(--t-fast) var(--ease-out)}
+  .size-chip:hover:not(.active):not(:active){transform:translateY(-2px);box-shadow:0 6px 12px -6px rgba(17,18,20,.35)}
+  .quick-chip{transition:transform 150ms var(--ease-pop),background-color var(--t-fast) var(--ease-out),border-color var(--t-fast) var(--ease-out)}
+  .quick-chip:hover:not(:active){transform:translateY(-1px) scale(1.04)}
+  .swatch{transition:transform 160ms var(--ease-pop),box-shadow var(--t-fast) var(--ease-out)}
+  .words-box[open]>*:not(summary){animation:field-in 260ms var(--ease-out) backwards}
+
+  /* queue: a new sign drops in with a bounce, thumbnails perk up on hover */
+  @keyframes q-drop{0%{opacity:0;transform:translateY(-14px) scale(.94)}60%{opacity:1;transform:translateY(2px) scale(1.01)}100%{transform:none}}
+  .q-item.q-new{animation:q-drop 380ms var(--ease-out)}
+  .q-item .q-thumb svg{transition:transform 200ms var(--ease-pop)}
+  .q-item:hover .q-thumb svg{transform:scale(1.08) rotate(-1.5deg)}
+  @keyframes bump{0%{transform:scale(1)}35%{transform:scale(1.4)}65%{transform:scale(.92)}100%{transform:scale(1)}}
+
+  /* Home: the full list unfolds; cards tip toward the pointer */
+  .gallery .g-card{animation:wiz-card-in 360ms var(--ease-pop) backwards;animation-delay:calc(var(--i,0) * 22ms)}
+  .gallery .g-card:is(:hover,:focus-visible) .g-prev svg{transform:scale(1.07) rotate(-1.5deg)}
+  .gallery .g-card:nth-child(even):is(:hover,:focus-visible) .g-prev svg{transform:scale(1.07) rotate(1.5deg)}
+  .fav-strip .fav-chip{transition:transform 160ms var(--ease-pop),box-shadow var(--t-fast) var(--ease-out),border-color var(--t-fast) var(--ease-out)}
+  .home-search:focus-within,.hs-box:focus-within{transition:box-shadow 220ms var(--ease-out),border-color 220ms var(--ease-out)}
+
+  /* free editing: the selection snaps on, handles pop, the toolbar glides */
+  @keyframes fe-box-in{from{opacity:0;transform:scale(1.08)}to{opacity:1;transform:none}}
+  @keyframes fe-handle-in{from{opacity:0;transform:scale(0)}to{opacity:1;transform:none}}
+  .sign-holder .fe-ui{animation:none}
+  .sign-holder .fe-ui.fe-new .fe-box{transform-box:fill-box;transform-origin:center;animation:fe-box-in 220ms var(--ease-pop)}
+  .sign-holder .fe-ui.fe-new .fe-handle{animation:fe-handle-in 260ms var(--ease-pop) backwards;animation-delay:80ms}
+  .sign-holder .fe-ui.fe-new .fe-rot{animation-delay:150ms}
+  .sign-holder .fe-ui.fe-new .fe-stem{animation:fade-in 200ms var(--ease-out) backwards;animation-delay:130ms}
+  .sign-holder .fe-box{stroke-dasharray:none}
+  @keyframes fe-guide-in{from{opacity:0;stroke-dashoffset:40}to{opacity:1;stroke-dashoffset:0}}
+  .sign-holder .fe-guide{animation:fe-guide-in 220ms var(--ease-out)}
+  .sign-holder g[data-xf]{transition:filter 160ms var(--ease-out)}
+  .sign-holder g[data-xf].fe-lift{filter:drop-shadow(0 7px 9px rgba(17,18,20,.28))}
+  @keyframes fe-bar-in{from{opacity:0;transform:translateY(8px) scale(.9)}to{opacity:1;transform:none}}
+  .fe-bar{animation:fe-bar-in 240ms var(--ease-pop)}
+  .fe-bar.fe-bar-move{animation:none;transition:left 220ms var(--ease-out),top 220ms var(--ease-out)}
+  .fe-btn{transition:background-color var(--t-fast) var(--ease-out),transform 140ms var(--ease-pop)}
+  .fe-btn:hover:not([disabled]){transform:translateY(-1px) scale(1.08)}
+  .fe-row{animation:field-in 260ms var(--ease-out) backwards}
+}
