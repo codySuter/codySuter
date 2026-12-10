@@ -854,7 +854,14 @@ async function run() {
         const off = signLeftOff("stihl_product", id, sp);
         if (miss.length || off.length || !/BAR &(amp;)? CHAIN/.test(t)) out.push(`${id}: missing ${miss.join(",")} left off ${off.join(",")}`);
       }
-      return out.join("; ") + " | barChain=" + JSON.stringify(sp.barChain);
+      if (!out.length) return "";
+      // the numbers behind the shelf-35x55 layout, to compare with a local run
+      const z = SIZES.find((x) => x.id === "shelf-35x55");
+      const P = stihlProductPlan(sp, z.w * PPI, z.h * PPI);
+      const need = [200, 150, 120, 100].map((h) => stihlBarChainBox(P.left, 0, P.maxW, h, "BAR & CHAIN", sp.barChain, "barChain", true));
+      return out.join("; ") + " | " + JSON.stringify({ ct: P.contentTop, cb: P.contentBottom, fr: P.footer.reserved, name: P.nameFit && [P.nameFit.lines.length, P.nameFit.size],
+        det: P.detail, midTop: P.midTop, boxH: P.boxH, maxW: P.maxW, need, tw: textWidth("BAR & CHAIN 7027332", "RobotoMedium", 100),
+        ua: navigator.userAgent, spec: Object.assign({}, sp, { image: undefined, setups: undefined }) });
     }));
     ok("5×3 and 3×5 leave the Bar & Chain table off and say so", await page.evaluate(async () => {
       const sp = Object.assign({}, currentRenderSpec(), { extras: [] });
