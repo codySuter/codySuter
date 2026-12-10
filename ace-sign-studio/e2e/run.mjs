@@ -826,7 +826,11 @@ async function run() {
       App.spec.setups.length === 1 && !App.spec.setups[0].label && !document.querySelector("#signHolder svg").textContent.includes("Standard")), await page.evaluate(() => JSON.stringify(App.spec.setups)));
     await fill('#editorFields [data-field="sku"]', "MS 271");
     await page.press('#editorFields [data-field="sku"]', "Enter");
-    await page.waitForFunction(() => Array.isArray(App.spec.setups) && App.spec.setups.length === 2, null, { timeout: 20000 });
+    // wait for the whole lookup (the bar & chain list fills in after the
+    // price rows), then for the preview to settle
+    await page.waitForFunction(() => Array.isArray(App.spec.setups) && App.spec.setups.length === 2 && /MS 271/.test(App.spec.name || "") &&
+      /7020403/.test(App.spec.barChain || "") && /3695 005 0081/.test(App.spec.barChain || ""), null, { timeout: 20000 });
+    await waitPreviewIdle();
     // 5.2: nothing prints under 7 pt. The small sizes that can hold the
     // Bar & Chain table at 7 pt keep it; 5×3 and 3×5 can't, so they leave
     // it off (the price wins) and signLeftOff() names it for the editor.
@@ -840,6 +844,17 @@ async function run() {
         if (signLeftOff("stihl_product", id, sp).length) return false;
       }
       return true;
+    }), await page.evaluate(async () => {
+      // on failure: which size, and what it left off or is missing
+      const sp = Object.assign({}, currentRenderSpec(), { extras: [] });
+      const out = [];
+      for (const id of ["shelf-55x35", "shelf-35x55", "card-6x4", "card-4x6", "counter-7x5", "counter-5x7"]) {
+        const t = String(await renderSignSVG("stihl_product", sp, id));
+        const miss = ["7027332", "7020403", "3695 005 0081"].filter((x) => !t.includes(x));
+        const off = signLeftOff("stihl_product", id, sp);
+        if (miss.length || off.length || !/BAR &(amp;)? CHAIN/.test(t)) out.push(`${id}: missing ${miss.join(",")} left off ${off.join(",")}`);
+      }
+      return out.join("; ") + " | barChain=" + JSON.stringify(sp.barChain);
     }));
     ok("5×3 and 3×5 leave the Bar & Chain table off and say so", await page.evaluate(async () => {
       const sp = Object.assign({}, currentRenderSpec(), { extras: [] });
