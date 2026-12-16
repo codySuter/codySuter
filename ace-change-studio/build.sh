@@ -6,9 +6,9 @@
 set -e
 cd "$(dirname "$0")"
 
-VERSION="1.0.0"
+VERSION="1.1.0"
 # One-line summary shown in the in-app update banner for older versions.
-NOTES="First release: drawer counts with the \$150 reset plan, over/short history, and change-box orders."
+NOTES="Change Box: type how much you're taking to the bank and the order is built around it. Edit the ideal box right on the Change Box screen."
 # Updates are served from the stable GitHub Release (CI uploads the exe +
 # this manifest there on every green build) — the exe is not in git.
 DL_BASE="https://github.com/codysuter/codysuter/releases/download/ace-change-studio-windows"

@@ -254,10 +254,39 @@ async function run() {
   const sheet = await page.$eval("#printFrame", (f) => f.srcdoc);
   ok("print sheet built", sheet.includes("Change Order") && sheet.includes("Order total") && sheet.includes("$190"));
   await shot("03-change-box");
+
+  // A chosen bank amount: the box only has $190 it can give up.
+  ok("blank amount: app picks", (await text("#bBankHint")).includes("App picks $190"), await text("#bBankHint"));
+  await page.fill("#bBank", "100");
+  let bres = await text("#bResult");
+  ok("$100 to the bank: even swap", bres.includes("Even swap — $100 out, $100 back"), bres);
+  ok("$100: tagged as chosen", bres.includes("you chose $100"), bres);
+  ok("$100: warns it won't cover everything", bres.includes("doesn't cover everything"), bres);
+  await page.fill("#bBank", "500");
+  bres = await text("#bResult");
+  ok("$500: uses the $190 there and warns", bres.includes("only has $190") && bres.includes("Even swap — $190 out, $190 back"), bres);
+  await shot("03b-change-box-bank-amount");
+  await page.fill("#bBank", "");
+  bres = await text("#bResult");
+  ok("blank again: back to automatic", bres.includes("Even swap — $190 out, $190 back") && !bres.includes("you chose"), bres);
+
   await page.selectOption("#bCounter", "Alex");
   await page.click("#bSave");
   await page.waitForTimeout(300);
   ok("order saved", (await text("#toastHost")).includes("Order saved — $190"), await text("#toastHost"));
+  ok("bank amount cleared after save", (await page.inputValue("#bBank")) === "");
+
+  // Edit the ideal box right on the Change Box screen.
+  await page.click("#bIdealToggle");
+  ok("ideal editor opens", await page.isVisible("#bIdeal"));
+  await page.fill('#bIdeal .mini-row[data-id="rd"] input.cnt', "12");
+  ok("ideal total updates on the box screen", (await text("#bIdealTotal")).includes("$2,180"), await text("#bIdealTotal"));
+  ok("box footer shows the new ideal", (await text("#bTotals")).includes("ideal $2,180"), await text("#bTotals"));
+  await page.waitForTimeout(700);
+  const savedIdeal = await page.evaluate(() => fetch("/api/state").then((r) => r.json()));
+  ok("ideal edit is saved", savedIdeal.settings.ideal.rd === 12, savedIdeal.settings.ideal);
+  await page.click("#bIdealToggle");
+  ok("ideal editor closes", !(await page.isVisible("#bIdeal")));
 
   /* ---------- settings ---------- */
   console.log("\n# Settings");
@@ -299,7 +328,9 @@ async function run() {
   await page.waitForSelector("#hTiles .tile");
   ok("six trend panels", (await page.$$("#hTrends .mult")).length === 6);
   ok("bars drawn", (await page.$$("#hTrends .mark")).length > 50);
-  ok("calendar has colored days", (await page.$$(".cal-cell.has")).length >= 20);
+  // The calendar opens on this month, and the seed has a count every day,
+  // so early in a month there are only as many colored days as the date.
+  ok("calendar has colored days", (await page.$$(".cal-cell.has")).length >= Math.min(20, new Date().getDate()));
   ok("cashier table", (await page.$$("#hPeople tbody tr")).length === 5);
   ok("Downstairs 2 is most off", (await text("#hTiles")).includes("Downstairs 2"), await text("#hTiles"));
   await page.hover("#hTrends .hit");

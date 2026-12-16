@@ -13,7 +13,7 @@ const BoxView = {
   s: null,
 
   blank(keep) {
-    return { rolls: {}, straps: {}, loose: {}, big: {}, counter: keep ? keep.counter : "", date: todayISO() };
+    return { rolls: {}, straps: {}, loose: {}, big: {}, bank: "", counter: keep ? keep.counter : "", date: todayISO() };
   },
 
   init() {
@@ -23,7 +23,7 @@ const BoxView = {
       <div class="view-head">
         <div>
           <h2>Change box order</h2>
-          <p>Count what's in the change box. You'll get what to call in and which bills to take to the bank — always an even swap.</p>
+          <p>Count what's in the change box. You'll get what to call in and which bills to take to the bank — always an even swap. Type an amount under <b>Taking to the bank</b> to build the order around it.</p>
         </div>
       </div>
       <div class="count-layout">
@@ -33,9 +33,13 @@ const BoxView = {
             <label class="who narrow"><span>${icon("cal")} Date</span><input type="date" class="f-input" id="bDate"></label>
           </div>
           <div id="bRows"></div>
+          <div class="ideal-panel" id="bIdeal" hidden></div>
           <div class="card-foot">
             <span class="f-help" id="bTotals"></span>
-            <button class="btn btn-ghost" id="bClear">${icon("refresh")} Start over</button>
+            <span class="foot-btns">
+              <button class="btn btn-ghost" id="bIdealToggle" aria-expanded="false">${icon("box")} Edit ideal box</button>
+              <button class="btn btn-ghost" id="bClear">${icon("refresh")} Start over</button>
+            </span>
           </div>
         </div>
         <aside class="card result-card" id="bResult"></aside>
@@ -52,12 +56,23 @@ const BoxView = {
       if (!this.hasAny()) return this.clear();
       confirmBox("Start over?", "This clears what you've typed for the change box.", { okText: "Clear it", danger: true }).then((ok) => ok && this.clear());
     };
+    $("#bIdealToggle").onclick = () => {
+      const panel = $("#bIdeal");
+      panel.hidden = !panel.hidden;
+      $("#bIdealToggle").setAttribute("aria-expanded", String(!panel.hidden));
+      $("#bIdealToggle").innerHTML = `${icon("box")} ${panel.hidden ? "Edit ideal box" : "Done editing ideal"}`;
+      if (!panel.hidden) { this.renderIdeal(); $("input", panel).focus(); }
+    };
     this.renderRows();
     this.refresh();
   },
 
   refresh() {
     if (!this.s) return;
+    // The ideal can also change in Settings or from "Use this layout";
+    // redraw the open editor unless someone is typing in it.
+    const panel = $("#bIdeal");
+    if (panel && !panel.hidden && !panel.contains(document.activeElement)) this.renderIdeal();
     this.fillPeople();
     this.renderGauges();
     this.renderResult();
@@ -80,6 +95,7 @@ const BoxView = {
     return h;
   },
   hasAny() { return Object.values(this.have()).some((n) => n > 0); },
+  bankAmount() { return parseInt(this.s.bank, 10) || null; },
 
   renderRows() {
     const host = $("#bRows");
@@ -127,7 +143,16 @@ const BoxView = {
       <div class="count-section"><h3>Coin rolls</h3>${["rq", "rd", "rn"].map(rollRow).join("")}</div>
       <div class="count-section"><h3>Bills</h3>${["b1", "b5", "b10"].map(billRow).join("")}</div>
       <div class="count-section"><h3>Big bills in the box</h3>${["b20", "b50", "b100"].map(bigRow).join("")}</div>
-      <div class="gauge-key"><span><i class="gk-have"></i>In the box now</span><span><i class="gk-order"></i>Coming in the order</span><span><i class="gk-ideal"></i>Ideal</span></div>`;
+      <div class="gauge-key"><span><i class="gk-have"></i>In the box now</span><span><i class="gk-order"></i>Coming in the order</span><span><i class="gk-ideal"></i>Ideal</span></div>
+      <div class="count-section"><h3>Taking to the bank</h3>
+        <div class="c-row dollar bank-row">
+          <span class="c-pic">${icon("bank", "bank-ico")}</span>
+          <span class="c-label"><b>Amount to change out</b><small>Leave blank and the app picks the bills</small></span>
+          <span class="cnt-wrap"><span class="cnt-prefix">$</span><input class="cnt" id="bBank" value="${esc(this.s.bank || "")}" placeholder="Auto" aria-label="Dollars taking to the bank"></span>
+          <span class="gauge-wrap bank-hint" id="bBankHint"></span>
+        </div>
+      </div>
+`;
     $$(".box-row", host).forEach((row) => {
       const id = row.dataset.id;
       $$("input.cnt", row).forEach((inp) => wireNumberInput(inp, () => {
@@ -142,6 +167,10 @@ const BoxView = {
         this.changed();
       }));
     });
+    wireNumberInput($("#bBank"), () => {
+      this.s.bank = $("#bBank").value;
+      this.changed();
+    });
   },
 
   changed() {
@@ -150,9 +179,56 @@ const BoxView = {
     this.renderResult();
   },
 
-  plan() {
+  plan(auto) {
     const st = Store.settings;
-    return Cash.planOrder(this.have(), st.ideal, { billRound: st.billRound, excessThreshold: st.excessThreshold });
+    const u = Cash.usageRates(Store.boxLogs);
+    return Cash.planOrder(this.have(), st.ideal, {
+      billRound: st.billRound, excessThreshold: st.excessThreshold,
+      bankAmount: auto ? null : this.bankAmount(),
+      rate: u.intervals > 0 ? u.rate : null,
+    });
+  },
+
+  // Edit the saved ideal box right here (the same setting as Settings →
+  // Ideal change box). Saves a moment after typing stops.
+  renderIdeal() {
+    const st = Store.settings;
+    const panel = $("#bIdeal");
+    panel.innerHTML = `
+      <div class="ideal-head"><b>Ideal change box</b><span class="f-help inline">What a full box holds — every order aims for this. Saved for next time too (same as Settings).</span></div>
+      <div class="mini-rows">${Cash.BOX_STOCK.map((s) => `
+        <div class="mini-row" data-id="${s.id}">${moneyPic(s.id, "sm")}<span class="mr-l">${s.label}</span>
+          <span class="cnt-wrap"><input class="cnt" value="${st.ideal[s.id] || ""}" placeholder="0" aria-label="Ideal ${s.label}"></span><span class="unit-label">${s.unit}s</span>
+          <span class="mr-v" id="biv-${s.id}"></span></div>`).join("")}</div>
+      <div class="f-row between"><span id="bIdealTotal"></span><span class="saved-flash" id="bIdealSaved"></span></div>`;
+    $$(".mini-row", panel).forEach((row) => {
+      const id = row.dataset.id;
+      wireNumberInput($("input", row), () => {
+        st.ideal[id] = parseInt($("input", row).value, 10) || 0;
+        this.renderIdealTotal();
+        this.renderGauges();
+        this.renderResult();
+        clearTimeout(this._idealT);
+        this._idealT = setTimeout(async () => {
+          const ok = await Store.save();
+          const f = $("#bIdealSaved");
+          if (f) { f.textContent = ok ? "✓ Saved" : "Couldn't save"; f.className = "saved-flash show" + (ok ? "" : " err"); setTimeout(() => f.classList.remove("show"), 1400); }
+          App.refreshAll();
+        }, 350);
+      });
+    });
+    this.renderIdealTotal();
+  },
+
+  renderIdealTotal() {
+    const st = Store.settings;
+    for (const s of Cash.BOX_STOCK) {
+      const o = $("#biv-" + s.id);
+      const n = st.ideal[s.id] || 0;
+      if (o) o.innerHTML = n ? `${Cash.dollars(n * s.dollars)} <small class="muted">${esc(Cash.packText(s.id, n))}</small>` : "";
+    }
+    const t = $("#bIdealTotal");
+    if (t) t.innerHTML = `Ideal total <b>${Cash.dollars(Cash.sumDollars(st.ideal))}</b>`;
   },
 
   renderGauges() {
@@ -179,6 +255,15 @@ const BoxView = {
       if (g) g.innerHTML = n ? `<span class="g-text">${Cash.dollars(n * b.dollars)}</span>` : "";
     }
     $("#bTotals").innerHTML = `Box total <b>${Cash.dollars(p.boxTotal)}</b> · ideal ${Cash.dollars(p.idealTotal)}`;
+    const hint = $("#bBankHint");
+    if (hint) {
+      if (!this.hasAny()) hint.innerHTML = "";
+      else if (p.bankAmount == null) hint.innerHTML = `<span class="g-text">App picks ${Cash.dollars(p.takeValue)}</span>`;
+      else {
+        const can = Cash.planOrder(p.have, p.ideal, { bankAmount: 1e7 }).takeValue;
+        hint.innerHTML = `<span class="g-text">Box can give up ${Cash.dollars(can)}</span>`;
+      }
+    }
   },
 
   renderResult() {
@@ -205,14 +290,16 @@ const BoxView = {
     host.innerHTML = `
       ${varianceHTML}
       ${p.nothingToOrder
-        ? `<div class="empty-state slim">${icon("check", "big-ico good-ico")}<p><b>Nothing to order.</b> Every roll and bill is at or above its ideal.</p></div>`
+        ? (p.bankAmount != null
+          ? `<div class="empty-state slim">${icon("alert", "big-ico")}<p><b>Nothing to take to the bank.</b> The box has no $20s, $50s, $100s or extra 5s and 10s to give up.</p></div>`
+          : `<div class="empty-state slim">${icon("check", "big-ico good-ico")}<p><b>Nothing to order.</b> Every roll and bill is at or above its ideal.</p></div>`)
         : `<div class="order-card">
             <div class="oc-head">${icon("phone")} Call in this order</div>
             ${orderRows}
             <div class="ord-total"><span>Order total</span><b>${Cash.dollars(p.orderValue)}</b></div>
           </div>
           <div class="order-card bank">
-            <div class="oc-head">${icon("bank")} Take these bills to the bank</div>
+            <div class="oc-head">${icon("bank")} Take these bills to the bank${p.bankAmount != null ? ` <span class="oc-tag">you chose ${Cash.dollars(p.bankAmount)}</span>` : ""}</div>
             ${takeRows || `<div class="muted small-note">No bills to take.</div>`}
             <div class="ord-total"><span>Bills total</span><b>${Cash.dollars(p.takeValue)}</b></div>
           </div>
@@ -242,7 +329,7 @@ const BoxView = {
     }
     const log = {
       id: uid(), ts: Date.now(), date: this.s.date || todayISO(), counter: this.s.counter,
-      have: p.have, order: p.order, take: p.take, after: p.after, ideal: p.ideal,
+      have: p.have, order: p.order, take: p.take, after: p.after, ideal: p.ideal, bankAmount: p.bankAmount,
       orderValue: p.orderValue, takeValue: p.takeValue, boxTotal: p.boxTotal, idealTotal: p.idealTotal, variance: p.variance,
     };
     Store.boxLogs.push(log);

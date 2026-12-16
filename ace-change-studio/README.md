@@ -40,6 +40,17 @@ You get:
   the dollar — and a warning if the box doesn't add up to its ideal total.
 - **Copy** the order as text or **Print** an Ace-branded order sheet.
 
+**Taking to the bank:** type how many dollars you're changing out (optional —
+blank lets the app pick). The app takes that much from the box's spare bills
+(every $20/$50/$100, plus 5s/10s over ideal, biggest first) and builds the
+order to spend all of it. More than the box needs → the extra goes, a roll or
+half strap at a time, to whatever runs out fastest (or is lowest vs. ideal
+before there's history). Less → the order fills what's running out first.
+More than the box can give up → it uses what's there and warns.
+
+**Edit ideal box** (under the count) changes the ideal amounts right on the
+Change Box screen — the same setting as Settings, saved for next time.
+
 **Smart box layout:** after 3 saved box counts over 14 days, the app works
 out how fast each denomination is used and suggests an ideal box (same total,
 in whole rolls and half straps) where nothing runs out early. It only

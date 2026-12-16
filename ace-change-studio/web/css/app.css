@@ -299,6 +299,16 @@ input.cnt::placeholder{color:#C9CBCD;font-weight:500}
 .box-row{grid-template-columns:62px minmax(120px,1fr) auto 44px minmax(150px,200px)}
 .bill-box-row{grid-template-columns:62px minmax(110px,1fr) auto minmax(150px,200px)}
 .strap-inputs{display:flex;align-items:center;gap:6px}
+.bank-row{grid-template-columns:62px minmax(120px,1fr) auto minmax(150px,200px)}
+.bank-row input.cnt{width:110px}
+.bank-row input.cnt::placeholder{font-size:14px}
+.bank-ico{width:26px;height:26px;color:var(--ace-red)}
+.bank-hint .g-text{white-space:nowrap}
+.foot-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.ideal-panel{margin-top:14px;padding:12px 14px;border:1.5px solid var(--border);border-radius:10px;background:#FAFAFA}
+.ideal-head{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}
+.ideal-head b{font-size:14.5px}
+.oc-tag{margin-left:auto;font-size:11.5px;font-weight:700;color:var(--text-3);text-transform:none;letter-spacing:0}
 .strap-inputs input.cnt{width:64px}
 .unit-label{font-size:12px;color:var(--text-3);font-weight:700}
 .gauge-wrap{display:flex;align-items:center;gap:8px;justify-content:flex-end}
