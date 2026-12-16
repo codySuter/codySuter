@@ -200,6 +200,73 @@ eq("default ideal total", Cash.sumDollars(I), 2170);
   eq("random plans: all even & sane", bad, 0);
 }
 
+/* ---------- planOrder with a chosen bank amount ---------- */
+{
+  const have = { rq: 14, rd: 8, rn: 10, b1: 320, b5: 92, b10: 100, b20: 7, b50: 1, b100: 5 };
+  // Needs $190; $690 in spare bills. Blank and 0 both mean "automatic".
+  const auto = Cash.planOrder(have, I);
+  eq("bank blank = automatic", Cash.planOrder(have, I, { bankAmount: "" }).take, auto.take);
+  eq("bank 0 = automatic", Cash.planOrder(have, I, { bankAmount: 0 }).take, auto.take);
+  eq("bank blank: bankAmount null", auto.bankAmount, null);
+
+  // Exactly what it needs.
+  const p190 = Cash.planOrder(have, I, { bankAmount: 190 });
+  ok("bank $190: even $190", p190.even && p190.takeValue === 190, p190);
+  eq("bank $190: box back to ideal", pick(p190.after, ["rq", "rd", "rn", "b1", "b5", "b10"]), I);
+
+  // More than it needs: spend it all, nothing ends up under ideal.
+  const p500 = Cash.planOrder(have, I, { bankAmount: 500 });
+  ok("bank $500: even $500", p500.even && p500.takeValue === 500 && p500.orderValue === 500, p500);
+  eq("bank $500: biggest bills first", pick(p500.take, ["b100", "b50", "b20"]), { b100: 5, b50: 0, b20: 0 });
+  ok("bank $500: all at or above ideal", Cash.BOX_STOCK.every((s) => p500.after[s.id] >= I[s.id]), p500.after);
+  ok("bank $500: explains the extra", p500.notes.some((n) => /\$310 more than the box needs/.test(n.text)), p500.notes);
+
+  // Less than it needs: order shrinks to match, with a warning.
+  const p100 = Cash.planOrder(have, I, { bankAmount: 100 });
+  ok("bank $100: even $100", p100.even && p100.takeValue === 100, p100);
+  ok("bank $100: warns it's short", p100.notes.some((n) => n.kind === "warn" && /doesn't cover/.test(n.text)), p100.notes);
+  ok("bank $100: big bills stay", p100.leftBig.length > 0, p100.leftBig);
+
+  // More than the box can give up: use what's there and warn.
+  const p9k = Cash.planOrder(have, I, { bankAmount: 9000 });
+  ok("bank $9,000: takes all $690", p9k.even && p9k.takeValue === 690, p9k);
+  ok("bank $9,000: warns", p9k.notes.some((n) => n.kind === "warn" && /only has \$690/.test(n.text)), p9k.notes);
+}
+{
+  // Only twenties: $55 can't be made, so it takes $40 and says so.
+  const p = Cash.planOrder({ rq: 10, rd: 10, rn: 10, b1: 400, b5: 100, b10: 100, b20: 5 }, I, { bankAmount: 55 });
+  ok("bank $55 w/ twenties: takes $40", p.even && p.takeValue === 40 && p.take.b20 === 2, p);
+  ok("bank $55: warns not exact", p.notes.some((n) => /can't make exactly \$55/.test(n.text)), p.notes);
+}
+{
+  // Extra goes to what runs out fastest when usage history is known.
+  const full = Object.assign({}, I, { b20: 5 }); // box at ideal + $100 in twenties
+  const p = Cash.planOrder(full, I, { bankAmount: 100, rate: { rq: 0.1, rd: 2, rn: 0.1, b1: 1, b5: 0.1, b10: 0.1 } });
+  ok("rates: even $100", p.even && p.takeValue === 100, p);
+  ok("rates: dimes get most of it", p.order.rd * 5 >= 50, p.order);
+  // No history: goes to what's lowest vs. ideal.
+  const low = Object.assign({}, I, { rn: 5, b20: 1 });
+  const q = Cash.planOrder(low, I, { bankAmount: 20 });
+  ok("no rates: nickels refilled, $20 spent", q.even && q.order.rn >= 5 && q.orderValue === 20, q.order);
+}
+{
+  // Randomised with a chosen amount: always even, sane, never over the amount.
+  let seed = 11;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  let bad = 0;
+  for (let i = 0; i < 3000; i++) {
+    const have = { rq: rnd(25), rd: rnd(14), rn: rnd(14), b1: rnd(460), b5: rnd(150), b10: rnd(160), b20: rnd(30), b50: rnd(4), b100: rnd(3) };
+    const A = 1 + rnd(1500);
+    const rate = rnd(2) ? { rq: rnd(5) / 2, rd: rnd(5) / 2, rn: rnd(5) / 2, b1: rnd(30), b5: rnd(10), b10: rnd(5) } : undefined;
+    const p = Cash.planOrder(have, I, { billRound: [1, 50, 100][rnd(3)], excessThreshold: rnd(40), bankAmount: A, rate });
+    const neg = Object.values(p.order).some((n) => n < 0) || Object.values(p.take).some((n) => n < 0) || Object.values(p.after).some((n) => n < 0);
+    const tooMuch = Object.keys(p.take).some((id) => p.take[id] > have[id]);
+    const consistent = p.afterTotal === p.boxTotal + p.orderValue - p.takeValue;
+    if (!p.even || neg || tooMuch || !consistent || p.takeValue > A) { bad++; if (bad < 3) console.log("    bad plan", JSON.stringify({ have, A, order: p.order, take: p.take })); }
+  }
+  eq("random bank-amount plans: all even & sane", bad, 0);
+}
+
 /* ---------- packText / orderText ---------- */
 eq("pack roll", Cash.packText("rq", 6), "6 rolls");
 eq("pack strap+half", Cash.packText("b1", 150), "1 strap + 1 half strap");

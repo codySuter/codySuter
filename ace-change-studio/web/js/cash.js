@@ -201,9 +201,19 @@
           back toward the exact shortage, then — the box itself is short —
           cut whatever will still be fullest after the order, and top up
           with ones if a cut overshoots.
-     4. Report the box's variance from its ideal total. */
+     4. Report the box's variance from its ideal total.
+
+     opts.bankAmount (whole dollars) — "we're taking $X to the bank". When
+     set, step 3 changes: take that much from the box's spare bills (every
+     big bill plus any 5s/10s over ideal, biggest first), then build the
+     order to spend all of it. Extra beyond what the box needs goes, a roll
+     or a half strap at a time, to whatever runs out first (opts.rate, from
+     usageRates; without history, whatever is emptiest vs. ideal). Less
+     than it needs: the order shrinks the same way as 3c. Blank / 0 keeps
+     the automatic plan. */
   function planOrder(haveIn, idealIn, opts) {
     const o = Object.assign({ billRound: 50, excessThreshold: 25 }, opts || {});
+    const A = int(o.bankAmount) || null;
     const R = Math.max(1, int(o.billRound) || 1);
     const have = {}, ideal = {};
     for (const s of BOX_STOCK) { have[s.id] = int(haveIn && haveIn[s.id]); ideal[s.id] = int(idealIn && idealIn[s.id]); }
@@ -263,18 +273,13 @@
       }
     };
 
-    if (primaryTotal >= W) {
-      // 3a. the usual case: big bills cover it
-      evenUp(takeAtLeast(primary, W));
-    } else if (primaryTotal + secondaryTotal >= W) {
-      // 3b. all the big bills, plus a few spare 10s/5s to pay for rounding
-      for (const p of primary) take[p.id] += p.n;
-      evenUp(primaryTotal + takeAtLeast(secondary, W - primaryTotal));
-    } else {
-      // 3c. take everything, shrink the order to fit
-      for (const p of [...primary, ...secondary]) take[p.id] += p.n;
-      const poolTotal = primaryTotal + secondaryTotal;
-      let diff = W - poolTotal;
+    const shortValue = BOX_STOCK.reduce((t, s) => t + short[s.id] * s.dollars, 0);
+
+    // Cut the order by `diff` dollars: trim the bill rounding first (ones,
+    // then fives, then tens) back toward the exact shortage, then cut
+    // whatever will still be fullest after the order, and top up with ones
+    // if a cut overshoots.
+    const shrinkBy = (diff) => {
       for (const id of ["b1", "b5", "b10"]) {
         const room = order[id] - short[id];
         const k = Math.min(room, Math.floor(diff / BOX_VALUE[id]));
@@ -293,7 +298,76 @@
         diff -= s.dollars;
       }
       if (diff < 0) order.b1 += -diff;
-      if (orderValue() < BOX_STOCK.reduce((t, s) => t + short[s.id] * s.dollars, 0)) {
+    };
+
+    // Spend `extra` more dollars on the order: one roll / one rounding step
+    // of bills at a time, to whatever runs out first. Never adds to a bill
+    // that's being taken to the bank. Any odd dollars left become ones.
+    const addExtra = (extra, overNeed) => {
+      const rate = o.rate || {};
+      const useRates = BOX_STOCK.some((s) => rate[s.id] > 0);
+      const step = (s) => (s.unit === "roll" ? 1 : R);
+      const days = (s) => (useRates && rate[s.id] > 0 ? (have[s.id] + order[s.id]) / rate[s.id] : Infinity);
+      const fill = (s) => (ideal[s.id] ? (have[s.id] + order[s.id]) / ideal[s.id] : Infinity);
+      const cmp = (x, y) => (x === y ? 0 : x < y ? -1 : 1);
+      const added = new Set();
+      let left = extra;
+      for (let guard = 0; left > 0 && guard < 100000; guard++) {
+        const cands = BOX_STOCK.filter((s) => !(take[s.id] > 0) && step(s) * s.dollars <= left);
+        if (!cands.length) break;
+        cands.sort((x, y) => cmp(days(x), days(y)) || cmp(fill(x), fill(y)) || x.dollars - y.dollars);
+        const s = cands[0];
+        order[s.id] += step(s);
+        left -= step(s) * s.dollars;
+        added.add(s.label.toLowerCase());
+      }
+      if (left > 0) { order.b1 += left; added.add("ones"); }
+      if (overNeed > 0) {
+        notes.push({ kind: "info", text: `You're taking ${dollars(overNeed)} more than the box needs, so the extra goes to ${[...added].join(", ")} (${useRates ? "what runs out fastest" : "what's lowest"}).` });
+      }
+    };
+
+    if (A != null) {
+      // 3*. the amount was chosen: take it from every spare bill, biggest first
+      const pool = ["b100", "b50", "b20", "b10", "b5"].map((id) => ({
+        id, dollars: BOX_VALUE[id],
+        n: [...primary, ...secondary].filter((p) => p.id === id).reduce((t, p) => t + p.n, 0),
+      }));
+      const poolTotal = total(pool);
+      const reach = reachableSums(pool, poolTotal);
+      let V = Math.min(A, poolTotal);
+      while (V > 0 && !reach[0][V]) V--;
+      let rem = V;
+      pool.forEach((p, i) => {
+        let k = Math.min(p.n, Math.floor(rem / p.dollars));
+        while (k > 0 && !reach[i + 1][rem - k * p.dollars]) k--;
+        take[p.id] += k;
+        rem -= k * p.dollars;
+      });
+      if (poolTotal < A) {
+        notes.push({ kind: "warn", text: `The box only has ${dollars(poolTotal)} in bills it can give up ($20s, $50s, $100s and extra 5s and 10s), so this takes ${dollars(V)} instead of ${dollars(A)}.` });
+      } else if (V < A) {
+        notes.push({ kind: "warn", text: `The bills in the box can't make exactly ${dollars(A)}, so this takes ${dollars(V)}.` });
+      }
+      if (V >= W) addExtra(V - W, V - shortValue);
+      else {
+        shrinkBy(W - V);
+        if (orderValue() < shortValue) {
+          notes.push({ kind: "warn", text: `${dollars(V)} doesn't cover everything that's low (the box needs about ${dollars(shortValue)}), so this order fills what's running out first.` });
+        }
+      }
+    } else if (primaryTotal >= W) {
+      // 3a. the usual case: big bills cover it
+      evenUp(takeAtLeast(primary, W));
+    } else if (primaryTotal + secondaryTotal >= W) {
+      // 3b. all the big bills, plus a few spare 10s/5s to pay for rounding
+      for (const p of primary) take[p.id] += p.n;
+      evenUp(primaryTotal + takeAtLeast(secondary, W - primaryTotal));
+    } else {
+      // 3c. take everything, shrink the order to fit
+      for (const p of [...primary, ...secondary]) take[p.id] += p.n;
+      shrinkBy(W - primaryTotal - secondaryTotal);
+      if (orderValue() < shortValue) {
         notes.push({ kind: "warn", text: "There aren't enough bills to take to cover everything that's low, so this order fills what's running out first." });
       }
     }
@@ -305,10 +379,13 @@
     for (const b of BOX_BIG) after[b.id] = have[b.id] - take[b.id];
     const leftBig = BOX_BIG.filter((b) => after[b.id] > 0).map((b) => ({ id: b.id, n: after[b.id] }));
     if (leftBig.length && W > 0) {
-      notes.push({ kind: "info", text: "Some big bills stay in the box — the box is over its ideal total, so they weren't needed for this swap." });
+      notes.push({ kind: "info", text: A != null
+        ? "Some big bills stay in the box — they weren't needed for the amount you're taking."
+        : "Some big bills stay in the box — the box is over its ideal total, so they weren't needed for this swap." });
     }
 
     return {
+      bankAmount: A,
       have, ideal, short, order, take, after,
       orderValue: W, takeValue, even: W === takeValue,
       boxTotal, idealTotal, variance: boxTotal - idealTotal,

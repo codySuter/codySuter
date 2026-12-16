@@ -7,6 +7,15 @@
 
 const CHANGELOG = [
   {
+    version: "1.1.0",
+    date: "December 2026",
+    notes: [
+      "Change Box: new \"Taking to the bank\" box. Type how much you're changing out and the app picks that much in bills from the box (biggest first) and builds the order to spend all of it — still an even swap. Leave it blank and the app picks the bills like before.",
+      "If you take more than the box needs, the extra goes to whatever runs out fastest (or whatever's lowest, before there's history). If the box can't give up that much, it uses what's there and tells you.",
+      "Change Box: \"Edit ideal box\" lets you change the ideal amounts right there — no trip to Settings. It's the same setting, so it's saved for next time.",
+    ],
+  },
+  {
     version: "1.0.0",
     date: "September 2026",
     notes: [
